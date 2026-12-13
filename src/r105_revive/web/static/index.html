@@ -40,10 +40,20 @@
 
     <div class="card">
       <h2>校準</h2>
-      <label>YAW<input type="number" id="cal-yaw" value="0" step="1"></label>
-      <label>PITCH<input type="number" id="cal-pitch" value="0" step="1"></label>
-      <label>FOV<input type="number" id="cal-fov" value="90" step="1"></label>
+      <div class="grid2">
+        <label>IH_FOV<input type="number" id="cal-ih-fov" value="180" step="1" min="170" max="220"></label>
+        <label>IV_FOV<input type="number" id="cal-iv-fov" value="180" step="1" min="170" max="220"></label>
+        <label>YAW<input type="number" id="cal-yaw" value="0" step="1"></label>
+        <label>PITCH<input type="number" id="cal-pitch" value="0" step="1"></label>
+        <label>ROLL<input type="number" id="cal-roll" value="0" step="1"></label>
+        <label>曝光平衡<input type="number" id="cal-exposure" value="0" step="0.02" min="-0.4" max="0.4"></label>
+      </div>
+      <button type="button" class="btn" id="btn-calibration-preview">預覽接縫 (200% 放大)</button>
       <button type="button" class="btn" id="btn-calibration-save">儲存校準</button>
+      <div class="preview-pair" id="preview-pair" hidden>
+        <img id="img-preview" alt="360 縫合預覽">
+        <img id="img-seam-zoom" alt="接縫 200% 放大">
+      </div>
     </div>
 
     <div class="card">
@@ -58,8 +68,16 @@
 
     <div class="card">
       <h2>作業</h2>
-      <button type="button" class="btn" id="btn-stitch">縫合 360</button>
-      <button type="button" class="btn" id="btn-reframe">Reframe 9:16</button>
+      <label>Reframe 比例
+        <select id="reframe-aspect">
+          <option value="9:16">9:16 (Reels / Shorts)</option>
+          <option value="16:9">16:9 (YouTube)</option>
+          <option value="1:1">1:1 (Square)</option>
+        </select>
+      </label>
+      <button type="button" class="btn" id="btn-stitch">縫合 360 (含 Spatial V2)</button>
+      <button type="button" class="btn" id="btn-tag-photo">照片補寫 GPano (三星相簿)</button>
+      <button type="button" class="btn" id="btn-reframe">依當前視角 Reframe 匯出</button>
       <p class="hint" id="job-hint">-</p>
     </div>
   </aside>

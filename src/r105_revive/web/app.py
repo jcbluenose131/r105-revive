@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from ..config import Settings
 from ..media.calibration import CalibrationProfile, load_profile, save_profile
 from ..media.encoder import detect_best_encoder
+from ..media.metadata import inject_photo_gpano_metadata, inject_video_360_metadata
 from ..media.probe import probe_file
 from ..media.reframe import Keyframe, reframe_video
 from ..media.stitcher import render_preview, stitch
@@ -69,6 +70,10 @@ class ReframeRequest(BaseModel):
     filename: str
     aspect: str = "16:9"
     keyframes: list = Field(default_factory=list)
+
+
+class TagPhotoRequest(BaseModel):
+    filename: str
 
 
 def _update_job(job_id: str, **fields):
@@ -216,6 +221,8 @@ def _bucket_entries(directory: Path):
             summary["probe"] = {
                 "duration_sec": payload["duration_sec"],
                 "format_name": payload["format_name"],
+                "detected_layout": payload.get("detected_layout", "unknown"),
+                "has_gpano": payload.get("has_gpano", False),
                 "streams": payload["streams"],
                 "error": payload["error"],
             }
@@ -294,10 +301,19 @@ def jobs_stitch(request: StitchRequest):
             override=settings.encoder_override,
         )
         result = stitch(
-            source, target, profile, settings.ffmpeg_bin, encoder=encoder
+            source,
+            target,
+            profile,
+            settings.ffmpeg_bin,
+            encoder=encoder,
+            vram_lock_addr=settings.vram_lock_addr,
+            gpu_device=settings.gpu_device,
         )
         if not result["ok"]:
             raise RuntimeError(result["error"])
+        meta = inject_video_360_metadata(target, target, source_tag="r105-revive")
+        if not meta.ok:
+            raise RuntimeError(meta.details)
         return target
 
     _spawn(job_id, work)
@@ -329,7 +345,10 @@ def jobs_reframe(request: ReframeRequest):
             keyframes,
             aspect=request.aspect,
             ffmpeg_bin=settings.ffmpeg_bin,
+            ffprobe_bin=settings.ffprobe_bin,
             encoder=encoder,
+            vram_lock_addr=settings.vram_lock_addr,
+            gpu_device=settings.gpu_device,
         )
         if not result["ok"]:
             raise RuntimeError(result["error"])
@@ -337,6 +356,20 @@ def jobs_reframe(request: ReframeRequest):
 
     _spawn(job_id, work)
     return {"job_id": job_id, "status": "queued"}
+
+
+@app.post("/api/jobs/tag-photo")
+def jobs_tag_photo(request: TagPhotoRequest):
+    source = settings.raw_dir / request.filename
+    if not source.exists():
+        raise HTTPException(status_code=404, detail="FILE_NOT_FOUND: %s" % request.filename)
+    if source.suffix.lower() not in {".jpg", ".jpeg"}:
+        raise HTTPException(status_code=400, detail="NOT_A_JPEG: %s" % request.filename)
+    target = settings.stitched_dir / ("%s_gpano.jpg" % source.stem)
+    res = inject_photo_gpano_metadata(source, target)
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.details)
+    return {"ok": True, "output_file": str(target), "details": res.details}
 
 
 @app.get("/api/jobs/{job_id}")
@@ -365,7 +398,7 @@ def serve_file(bucket: str, filename: str, request: Request):
         raise HTTPException(status_code=404, detail="UNKNOWN_BUCKET")
     root = root.resolve()
     path = (root / filename).resolve()
-    if not str(path).startswith(str(root)):
+    if not path.is_relative_to(root):
         raise HTTPException(status_code=400, detail="PATH_ESCAPE")
     if not path.is_file():
         raise HTTPException(status_code=404, detail="FILE_NOT_FOUND")

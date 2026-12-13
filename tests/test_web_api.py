@@ -7,9 +7,11 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from r105_revive.media.metadata import jpeg_has_gpano, verify_video_360_metadata
 from r105_revive.web import app as web_app
 
 FFMPEG = shutil.which("ffmpeg")
+FFPROBE = shutil.which("ffprobe")
 
 
 @pytest.fixture()
@@ -99,6 +101,8 @@ def test_probe_endpoint_reports_the_structure(client, tmp_path):
     payload = client.post("/api/probe", json={"path": str(video)}).json()
     assert payload["error"] == ""
     assert payload["streams"][0]["codec_type"] == "video"
+    assert "detected_layout" in payload
+    assert "has_gpano" in payload
 
 
 def test_probe_endpoint_returns_404_for_a_missing_file(client, tmp_path):
@@ -135,7 +139,38 @@ def test_stitch_job_runs_end_to_end(client, tmp_path):
         time.sleep(0.5)
     assert status["status"] == "done", status
     assert status["output_file"]
-    assert (tmp_path / "stitched_360" / "clip_360.mp4").exists()
+    stitched_out = tmp_path / "stitched_360" / "clip_360.mp4"
+    assert stitched_out.exists()
+    if FFPROBE is not None:
+        assert verify_video_360_metadata(stitched_out, ffprobe_bin=FFPROBE) is True
+
+
+def test_tag_photo_endpoint_injects_gpano(client, tmp_path):
+    if FFMPEG is None:
+        pytest.skip("ffmpeg is not available")
+    jpg = tmp_path / "raw" / "pano.jpg"
+    subprocess.run(
+        [
+            FFMPEG,
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=navy:s=512x256",
+            "-frames:v",
+            "1",
+            str(jpg),
+        ],
+        check=True,
+    )
+    res = client.post("/api/jobs/tag-photo", json={"filename": "pano.jpg"})
+    assert res.status_code == 200, res.text
+    out_jpg = tmp_path / "stitched_360" / "pano_gpano.jpg"
+    assert out_jpg.exists()
+    assert jpeg_has_gpano(out_jpg) is True
 
 
 def test_stitch_job_rejects_an_unknown_file(client):

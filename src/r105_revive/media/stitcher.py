@@ -16,6 +16,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from ..hooks.vram_lock import OptionalVramLock
+
 FREE_SPACE_FACTOR = 2.5
 SEAM_CROP = "crop=iw/4:ih/2:iw*3/8:ih/4,scale=iw*2:ih*2"
 
@@ -103,6 +105,23 @@ def audio_args(profile):
     return ["-c:a", "copy"]
 
 
+def _is_complex_filtergraph(filter_text):
+    return "[0:v]" in filter_text or ";" in filter_text
+
+
+def _video_filter_args(vf, include_audio=False):
+    if _is_complex_filtergraph(vf):
+        args = ["-filter_complex", vf + "[vout]", "-map", "[vout]"]
+        if include_audio:
+            args += ["-map", "0:a?"]
+        return args
+    args = ["-map", "0:v:0"] if include_audio else []
+    if include_audio:
+        args += ["-map", "0:a?"]
+    args += ["-vf", vf]
+    return args
+
+
 def stitch(
     input_mp4,
     output_mp4,
@@ -111,6 +130,8 @@ def stitch(
     encoder=None,
     prefer_hevc=False,
     timeout=7200,
+    vram_lock_addr=None,
+    gpu_device="gpu0",
 ):
     """Stitch a dual fisheye recording into an equirectangular 360 video."""
     input_mp4 = Path(input_mp4)
@@ -130,13 +151,8 @@ def stitch(
         "-y",
         "-i",
         str(input_mp4),
-        "-map",
-        "0:v:0",
-        "-map",
-        "0:a?",
-        "-vf",
-        vf,
     ]
+    cmd += _video_filter_args(vf, include_audio=True)
     if encoder is not None:
         cmd += ["-c:v", encoder.codec, "-pix_fmt", encoder.pix_fmt]
         cmd += list(encoder.extra_args)
@@ -145,7 +161,9 @@ def stitch(
     cmd += audio_args(profile)
     cmd += ["-fps_mode", "passthrough", "-movflags", "+faststart", str(output_mp4)]
 
-    ok, output = run_ffmpeg(cmd, timeout=timeout)
+    use_lock = bool(encoder and getattr(encoder, "uses_nvidia_vram", False))
+    with OptionalVramLock(vram_lock_addr, device=gpu_device, enabled=use_lock):
+        ok, output = run_ffmpeg(cmd, timeout=timeout)
     return {
         "ok": ok,
         "output": str(output_mp4),
@@ -183,8 +201,9 @@ def render_preview(
         str(input_mp4),
         "-frames:v",
         "1",
-        "-vf",
-        vf,
+    ]
+    cmd += _video_filter_args(vf, include_audio=False)
+    cmd += [
         "-q:v",
         "2",
         str(preview_path),

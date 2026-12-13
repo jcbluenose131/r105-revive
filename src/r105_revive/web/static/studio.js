@@ -376,14 +376,46 @@
     }
 
     var calSave = document.getElementById("btn-calibration-save");
+    var readProfileForm = function () {
+      return {
+        ih_fov: Number((document.getElementById("cal-ih-fov") || {}).value) || 180,
+        iv_fov: Number((document.getElementById("cal-iv-fov") || {}).value) || 180,
+        yaw: Number((document.getElementById("cal-yaw") || {}).value) || 0,
+        pitch: Number((document.getElementById("cal-pitch") || {}).value) || 0,
+        roll: Number((document.getElementById("cal-roll") || {}).value) || 0,
+        exposure_balance: Number((document.getElementById("cal-exposure") || {}).value) || 0
+      };
+    };
+
+    var calPreview = document.getElementById("btn-calibration-preview");
+    if (calPreview) {
+      calPreview.addEventListener("click", function () {
+        if (!state.current) {
+          setHint(el.jobHint, "請先選擇一個 raw 影片");
+          return;
+        }
+        setHint(el.jobHint, "渲染接縫預覽中…");
+        post("/api/calibration/preview", {
+          filename: state.current,
+          timestamp_sec: 0.5,
+          profile: readProfileForm()
+        }).then(function (payload) {
+          var box = document.getElementById("preview-pair");
+          var pImg = document.getElementById("img-preview");
+          var zImg = document.getElementById("img-seam-zoom");
+          if (pImg) pImg.src = payload.preview_url + "?t=" + Date.now();
+          if (zImg) zImg.src = payload.seam_zoom_url + "?t=" + Date.now();
+          if (box) box.hidden = false;
+          setHint(el.jobHint, "接縫預覽已更新");
+        }).catch(function (err) {
+          setHint(el.jobHint, "預覽失敗: " + err.message);
+        });
+      });
+    }
+
     if (calSave) {
       calSave.addEventListener("click", function () {
-        var profile = {
-          yaw: Number(document.getElementById("cal-yaw").value) || 0,
-          pitch: Number(document.getElementById("cal-pitch").value) || 0,
-          fov: Number(document.getElementById("cal-fov").value) || 90
-        };
-        post("/api/calibration", profile).then(function () {
+        post("/api/calibration", readProfileForm()).then(function () {
           setHint(el.jobHint, "校準已儲存");
         }).catch(function (err) {
           setHint(el.jobHint, "校準儲存失敗: " + err.message);
@@ -408,20 +440,47 @@
       });
     }
 
+    var tagPhotoBtn = document.getElementById("btn-tag-photo");
+    if (tagPhotoBtn) {
+      tagPhotoBtn.addEventListener("click", function () {
+        if (!state.current) {
+          setHint(el.jobHint, "請先選擇一張 raw JPG 照片");
+          return;
+        }
+        setHint(el.jobHint, "寫入 GPano XMP 中…");
+        post("/api/jobs/tag-photo", { filename: state.current })
+          .then(function (payload) {
+            setHint(el.jobHint, "照片 GPano 已完成: " + (payload.output_file || ""));
+            loadFiles();
+          })
+          .catch(function (err) {
+            setHint(el.jobHint, "GPano 寫入失敗: " + err.message);
+          });
+      });
+    }
+
     var reframeBtn = document.getElementById("btn-reframe");
     if (reframeBtn) {
       reframeBtn.addEventListener("click", function () {
         if (!state.current) {
-          setHint(el.jobHint, "請先選擇一個素材");
+          setHint(el.jobHint, "請先選擇一個 stitched 素材");
           return;
         }
+        var aspectEl = document.getElementById("reframe-aspect");
+        var aspectVal = aspectEl ? aspectEl.value : "9:16";
         post("/api/jobs/reframe", {
           filename: state.current,
-          aspect: "9:16",
-          keyframes: [{ t: 0, yaw: 0, pitch: 0, roll: 0, fov: 90 }]
+          aspect: aspectVal,
+          keyframes: [{
+            t: 0,
+            yaw: Number(state.yaw.toFixed(1)),
+            pitch: Number(state.pitch.toFixed(1)),
+            roll: 0,
+            fov: Number(state.fov.toFixed(1))
+          }]
         })
           .then(function (payload) {
-            trackJob(payload.job_id, "Reframe");
+            trackJob(payload.job_id, "Reframe (" + aspectVal + ")");
           })
           .catch(function (err) {
             setHint(el.jobHint, "Reframe 排程失敗: " + err.message);

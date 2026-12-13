@@ -19,7 +19,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from .stitcher import run_ffmpeg
+from ..hooks.vram_lock import OptionalVramLock
+from .stitcher import check_free_space, run_ffmpeg
 
 ASPECT_SIZES = {
     "16:9": (1920, 1080),
@@ -174,11 +175,17 @@ def reframe_video(
     encoder=None,
     pix_fmt="yuv420p",
     timeout=3600,
+    vram_lock_addr=None,
+    gpu_device="gpu0",
 ):
     """Render a reframed clip with guaranteed stereo AAC 48 kHz audio."""
     input_mp4 = Path(input_mp4)
     output_mp4 = Path(output_mp4)
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
+
+    space_ok, space_msg = check_free_space(input_mp4, output_mp4)
+    if not space_ok:
+        return {"ok": False, "output": str(output_mp4), "error": space_msg}
 
     vf = build_reframe_filter(keyframes, aspect=aspect)
     cmd = [
@@ -207,14 +214,15 @@ def reframe_video(
         cmd += ["-c:v", encoder.codec, "-pix_fmt", encoder.pix_fmt]
         cmd += list(encoder.extra_args)
     else:
-        cmd += ["-c:v", "libx264", "-preset", "medium"]
-    cmd += ["-pix_fmt", pix_fmt]
+        cmd += ["-c:v", "libx264", "-preset", "medium", "-pix_fmt", pix_fmt]
     cmd += SOCIAL_AUDIO_ARGS
     if silent_audio:
         cmd += ["-shortest"]
     cmd += ["-movflags", "+faststart", str(output_mp4)]
 
-    ok, output = run_ffmpeg(cmd, timeout=timeout)
+    use_lock = bool(encoder and getattr(encoder, "uses_nvidia_vram", False))
+    with OptionalVramLock(vram_lock_addr, device=gpu_device, enabled=use_lock):
+        ok, output = run_ffmpeg(cmd, timeout=timeout)
     return {
         "ok": ok,
         "output": str(output_mp4),

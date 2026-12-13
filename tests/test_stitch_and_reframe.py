@@ -219,3 +219,27 @@ def test_keyframe_path_actually_moves_the_camera(tmp_path):
     _run([FFMPEG, "-y", "-hide_banner", "-loglevel", "error", "-ss", "1.8", "-i", str(target),
           "-frames:v", "1", str(last)])
     assert first.read_bytes() != last.read_bytes()
+
+
+@pytest.mark.skipif(FFMPEG is None or FFPROBE is None, reason="ffmpeg is not available")
+def test_stitch_and_preview_with_exposure_and_crop_executes_ffmpeg(tmp_path):
+    source = _make_dual_fisheye(tmp_path / "dual_complex.mp4")
+    complex_profile = CalibrationProfile(
+        output_width=960,
+        output_height=480,
+        left_crop=CropRect(w=700, h=700, x=0, y=0),
+        right_crop=CropRect(w=700, h=700, x=768, y=0),
+        exposure_balance=0.08,
+    )
+    preview = tmp_path / "preview_complex.jpg"
+    zoom = tmp_path / "zoom_complex.jpg"
+    prev_res = render_preview(
+        source, complex_profile, preview, zoom, timestamp_sec=0.5, ffmpeg_bin=FFMPEG
+    )
+    assert prev_res["ok"] is True, prev_res["error"]
+    assert preview.exists() and preview.stat().st_size > 0
+
+    stitched = tmp_path / "stitched_complex.mp4"
+    st_res = stitch(source, stitched, complex_profile, FFMPEG)
+    assert st_res["ok"] is True, st_res["error"]
+    assert stitched.exists() and stitched.stat().st_size > 0

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from .metadata import jpeg_has_gpano
 
 MEDIA_SUFFIXES = {".mp4", ".jpg", ".jpeg"}
 
@@ -30,6 +33,11 @@ class ProbeReport:
     duration_sec: float = 0.0
     format_name: str = ""
     streams: list = field(default_factory=list)
+    detected_layout: str = "unknown"
+    has_gpano: bool = False
+    fps: float = 0.0
+    is_vfr: bool = False
+    extra_data_streams: int = 0
     error: str = ""
 
     def to_dict(self):
@@ -38,6 +46,11 @@ class ProbeReport:
             "size_bytes": self.size_bytes,
             "duration_sec": round(self.duration_sec, 3),
             "format_name": self.format_name,
+            "detected_layout": self.detected_layout,
+            "has_gpano": self.has_gpano,
+            "fps": round(self.fps, 3),
+            "is_vfr": self.is_vfr,
+            "extra_data_streams": self.extra_data_streams,
             "error": self.error,
             "streams": [
                 {
@@ -112,8 +125,87 @@ def probe_file(path, ffprobe_bin="ffprobe"):
         for sd in raw.get("side_data_list", []) or []:
             if sd.get("side_data_type") == "Spherical Mapping":
                 summary.spherical = True
+        if summary.codec_type == "video" and report.fps == 0.0:
+            avg_fps = _parse_rate(raw.get("avg_frame_rate"))
+            raw_fps = _parse_rate(raw.get("r_frame_rate"))
+            report.fps = avg_fps or raw_fps
+            if avg_fps > 0 and raw_fps > 0 and abs(avg_fps - raw_fps) > 0.5:
+                report.is_vfr = True
+        elif summary.codec_type not in ("video", "audio"):
+            report.extra_data_streams += 1
         report.streams.append(summary)
+
+    if path.suffix.lower() in {".jpg", ".jpeg"}:
+        report.has_gpano = jpeg_has_gpano(path)
+    report.detected_layout = _detect_layout(path, report.streams, report.has_gpano, ffprobe_bin)
     return report
+
+
+def _parse_rate(rate_text):
+    if not rate_text or "/" not in str(rate_text):
+        return 0.0
+    num, _, den = str(rate_text).partition("/")
+    try:
+        n, d = float(num), float(den)
+        return n / d if d > 0 else 0.0
+    except ValueError:
+        return 0.0
+
+
+def _detect_layout(path, streams, has_gpano, ffprobe_bin="ffprobe"):
+    video_streams = [s for s in streams if s.codec_type == "video"]
+    if not video_streams:
+        return "unknown"
+    v = video_streams[0]
+    if v.spherical or has_gpano:
+        return "equirectangular"
+    if path.suffix.lower() in {".jpg", ".jpeg"}:
+        if v.width > 0 and v.width == 2 * v.height:
+            return "equirectangular" if v.width >= 4000 else "dual_fisheye"
+        return "single_180" if abs(v.width - v.height) <= 16 else "unknown"
+    if v.width > 0 and v.width == 2 * v.height:
+        ffmpeg_bin = ffprobe_bin.replace("ffprobe", "ffmpeg")
+        if shutil.which(ffmpeg_bin) or Path(ffmpeg_bin).exists():
+            try:
+                proc = subprocess.run(
+                    [
+                        ffmpeg_bin,
+                        "-v",
+                        "error",
+                        "-i",
+                        str(path),
+                        "-frames:v",
+                        "1",
+                        "-vf",
+                        "scale=64:32,format=gray",
+                        "-f",
+                        "rawvideo",
+                        "pipe:1",
+                    ],
+                    capture_output=True,
+                    timeout=15,
+                )
+                buf = proc.stdout
+                if proc.returncode == 0 and len(buf) >= 64 * 32:
+                    corners = [
+                        buf[0],
+                        buf[31],
+                        buf[63],
+                        buf[31 * 64],
+                        buf[31 * 64 + 31],
+                        buf[31 * 64 + 63],
+                    ]
+                    centers = [buf[16 * 64 + 16], buf[16 * 64 + 48]]
+                    avg_corner = sum(corners) / len(corners)
+                    avg_center = sum(centers) / len(centers)
+                    if avg_corner < 35 and avg_center > avg_corner + 15:
+                        return "dual_fisheye"
+            except Exception:
+                pass
+        return "dual_fisheye"
+    if v.width > 0 and abs(v.width - v.height) <= 16:
+        return "single_180"
+    return "unknown"
 
 
 def probe_directory(directory, ffprobe_bin="ffprobe"):

@@ -168,7 +168,15 @@ def stitch(
         override=settings.encoder_override,
     )
     out_path = settings.stitched_dir / (source.stem + "_360.mp4")
-    result = run_stitch(source, out_path, profile, settings.ffmpeg_bin, encoder=encoder)
+    result = run_stitch(
+        source,
+        out_path,
+        profile,
+        settings.ffmpeg_bin,
+        encoder=encoder,
+        vram_lock_addr=settings.vram_lock_addr,
+        gpu_device=settings.gpu_device,
+    )
     if not result["ok"]:
         console.print("[red]stitch failed:[/red] %s" % result["error"])
         raise typer.Exit(code=1)
@@ -205,13 +213,38 @@ def reframe(
         [Keyframe()],
         aspect=aspect,
         ffmpeg_bin=settings.ffmpeg_bin,
+        ffprobe_bin=settings.ffprobe_bin,
         encoder=encoder,
+        vram_lock_addr=settings.vram_lock_addr,
+        gpu_device=settings.gpu_device,
     )
     if not result["ok"]:
         console.print("[red]reframe failed:[/red] %s" % result["error"])
         raise typer.Exit(code=1)
     console.print("[green]reframed:[/green] %s" % out_path)
     return result
+
+
+@app.command("tag-photo")
+def tag_photo(
+    filename: str = typer.Argument(..., help="JPEG file name inside the raw folder"),
+):
+    """Inject Google GPano XMP metadata into a 360 JPEG for Samsung Gallery & Google Photos."""
+    from .media.metadata import inject_photo_gpano_metadata
+
+    settings = get_settings()
+    settings.ensure_dirs()
+    source = settings.raw_dir / filename
+    if not source.exists():
+        console.print("[red]Source not found:[/red] %s" % source)
+        raise typer.Exit(code=2)
+    out_path = settings.stitched_dir / ("%s_gpano.jpg" % source.stem)
+    res = inject_photo_gpano_metadata(source, out_path)
+    if not res.ok:
+        console.print("[red]tag-photo failed:[/red] %s" % res.details)
+        raise typer.Exit(code=1)
+    console.print("[green]tagged 360 photo:[/green] %s (%s)" % (out_path, res.details))
+    return {"ok": True, "output": str(out_path), "details": res.details}
 
 
 @app.command("deploy-sd")
