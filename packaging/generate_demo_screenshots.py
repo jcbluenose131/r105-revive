@@ -179,7 +179,12 @@ def main() -> int:
                 "Array.from(document.querySelectorAll('#preview-pair img'))"
                 ".every(function (img) { return img.complete && img.naturalWidth > 0; })"
             )
-            time.sleep(1.0)
+            page.wait_for_function(
+                "window.R105Studio && window.R105Studio.state && "
+                "window.R105Studio.state.hasMedia === true",
+                timeout=15000,
+            )
+            time.sleep(0.6)
             page.screenshot(path=str(studio_png), full_page=True)
 
             phone = browser.new_page(viewport={"width": 390, "height": 844})

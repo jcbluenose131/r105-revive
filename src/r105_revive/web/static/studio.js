@@ -40,7 +40,7 @@
     "",
     "    float lon = atan(dirW.x, dirW.z);",
     "    float lat = asin(clamp(dirW.y, -1.0, 1.0));",
-    "    vec2 equirectUV = vec2(0.5 + lon / (2.0 * PI), 0.5 - lat / PI);",
+    "    vec2 equirectUV = vec2(fract(0.5 + lon / (2.0 * PI)), clamp(0.5 - lat / PI, 0.0, 1.0));",
     "    gl_FragColor = texture2D(u_tex, equirectUV);",
     "}"
   ].join("\n");
@@ -71,7 +71,8 @@
     gl: null,
     program: null,
     texture: null,
-    ready: false
+    ready: false,
+    hasMedia: false
   };
 
   function api(path, options) {
@@ -144,7 +145,7 @@
 
       var texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -172,16 +173,10 @@
     }
   }
 
-  function drawVideoToTexture() {
+  function uploadTextureSource(source) {
     var gl = state.gl;
-    if (!gl || !el.video || el.video.readyState < 2) return;
+    if (!gl || !state.texture || !source) return false;
     try {
-      var scratch = document.createElement("canvas");
-      scratch.width = el.video.videoWidth || 1024;
-      scratch.height = el.video.videoHeight || 512;
-      var ctx = scratch.getContext("2d");
-      if (!ctx) return;
-      ctx.drawImage(el.video, 0, 0, scratch.width, scratch.height);
       gl.bindTexture(gl.TEXTURE_2D, state.texture);
       gl.texImage2D(
         gl.TEXTURE_2D,
@@ -189,10 +184,45 @@
         gl.RGBA,
         gl.RGBA,
         gl.UNSIGNED_BYTE,
-        scratch
+        source
       );
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      state.hasMedia = true;
+      if (el.empty) el.empty.style.display = "none";
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function loadImageIntoViewer(url) {
+    if (!url) return;
+    var img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = function () {
+      if (!uploadTextureSource(img)) {
+        setHint(el.empty, "360° 預覽貼圖寫入失敗");
+      }
+    };
+    img.onerror = function () {
+      setHint(el.empty, "無法載入預覽圖片");
+    };
+    img.src = url;
+  }
+
+  function drawVideoToTexture() {
+    var gl = state.gl;
+    if (!gl || !el.video || el.video.readyState < 2) return;
+    if (uploadTextureSource(el.video)) return;
+    try {
+      var scratch = document.createElement("canvas");
+      scratch.width = el.video.videoWidth || 1024;
+      scratch.height = el.video.videoHeight || 512;
+      var ctx = scratch.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(el.video, 0, 0, scratch.width, scratch.height);
+      uploadTextureSource(scratch);
     } catch (err) {
       setHint(el.empty, "貼圖更新失敗: " + err.message);
     }
@@ -322,10 +352,40 @@
     }
   }
 
+  function bindVideoEvents() {
+    if (!el.video) return;
+    el.video.addEventListener("seeked", drawVideoToTexture);
+    el.video.addEventListener("canplay", drawVideoToTexture);
+    el.video.addEventListener("timeupdate", function () {
+      if (!el.video.paused) drawVideoToTexture();
+    });
+    el.video.addEventListener("loadeddata", function () {
+      drawVideoToTexture();
+      try {
+        el.video.currentTime = 0.5;
+      } catch (err) {
+        /* some codecs refuse to seek before metadata, ignore */
+      }
+    });
+    el.video.addEventListener("error", function () {
+      if (state.current && /\.(jpg|jpeg)$/i.test(state.current)) return;
+      if (el.empty) el.empty.style.display = "flex";
+      setHint(el.empty, "此檔案無法在瀏覽器直接解碼，請改用「預覽接縫」或 stitched 資料夾的 mp4");
+    });
+  }
+
   function selectFile(name) {
     state.current = name;
-    if (!el.video) return;
     var url = "/api/files/" + state.bucket + "/" + encodeURIComponent(name);
+    if (/\.(jpg|jpeg)$/i.test(name)) {
+      if (el.video) {
+        el.video.pause();
+        el.video.removeAttribute("src");
+      }
+      loadImageIntoViewer(url);
+      return;
+    }
+    if (!el.video) return;
     el.video.src = url;
     el.video.load();
     var play = el.video.play();
@@ -334,19 +394,6 @@
         /* autoplay may be blocked, the seeked frame is enough for the preview */
       });
     }
-    el.video.addEventListener("seeked", function () {
-      drawVideoToTexture();
-    });
-    el.video.addEventListener("loadeddata", function () {
-      try {
-        el.video.currentTime = 0.5;
-      } catch (err) {
-        /* some codecs refuse to seek before metadata, ignore */
-      }
-    });
-    el.video.addEventListener("error", function () {
-      setHint(el.empty, "此檔案無法在瀏覽器直接解碼，請改用 stitched 資料夾的 mp4");
-    });
     if (el.empty) el.empty.style.display = "none";
   }
 
@@ -420,10 +467,12 @@
           var box = document.getElementById("preview-pair");
           var pImg = document.getElementById("img-preview");
           var zImg = document.getElementById("img-seam-zoom");
-          if (pImg) pImg.src = payload.preview_url + "?t=" + Date.now();
+          var pUrl = payload.preview_url + "?t=" + Date.now();
+          if (pImg) pImg.src = pUrl;
           if (zImg) zImg.src = payload.seam_zoom_url + "?t=" + Date.now();
           if (box) box.hidden = false;
-          setHint(el.jobHint, "接縫預覽已更新");
+          loadImageIntoViewer(pUrl);
+          setHint(el.jobHint, "接縫預覽已更新（360° 視窗已載入）");
         }).catch(function (err) {
           setHint(el.jobHint, "預覽失敗: " + err.message);
         });
@@ -532,6 +581,7 @@
 
   function boot() {
     bindViewer();
+    bindVideoEvents();
     bindUi();
     initGl();
     loadSystem();
