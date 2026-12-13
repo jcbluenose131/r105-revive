@@ -73,6 +73,7 @@ main { flex: 1; display: flex; flex-direction: column; padding: var(--pad); gap:
   display: flex; flex-direction: column; gap: 8px;
 }
 .warn strong { font-size: 15px; }
+.warn[hidden] { display: none; }
 .btn.ghost {
   background: transparent; border: 1px solid var(--warn); color: var(--warn);
   min-height: 44px; border-radius: 8px; font-size: 14px;
