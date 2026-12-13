@@ -101,11 +101,19 @@ def main(argv: list[str] | None = None) -> int:
         port=port,
         log_level="warning",
         log_config=None,
+        timeout_graceful_shutdown=2,
     )
     server = uvicorn.Server(config)
 
+    def _force_exit() -> None:
+        os._exit(0)
+
     def _request_shutdown() -> None:
         server.should_exit = True
+        # Ensure open browser Keep-Alive / <video> Range connections never hang exit.
+        timer = threading.Timer(0.9, _force_exit)
+        timer.daemon = True
+        timer.start()
 
     web_app.set_shutdown_hook(_request_shutdown)
 

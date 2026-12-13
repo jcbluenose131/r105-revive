@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -203,9 +203,15 @@ def system():
 @app.post("/api/system/shutdown")
 def system_shutdown():
     if _SHUTDOWN_HOOK is not None:
-        threading.Timer(0.25, _SHUTDOWN_HOOK).start()
-        return {"ok": True, "message": "Shutting down R105-Revive Studio..."}
-    return {"ok": False, "message": "Shutdown hook only active in launcher mode"}
+        threading.Timer(0.15, _SHUTDOWN_HOOK).start()
+        return JSONResponse(
+            {"ok": True, "message": "工作台正在安全關閉，可拔除相機 USB 並關閉分頁"},
+            headers={"Connection": "close"},
+        )
+    return JSONResponse(
+        {"ok": False, "message": "Shutdown hook only active in launcher mode"},
+        headers={"Connection": "close"},
+    )
 
 
 @app.post("/api/ingest/mtp")

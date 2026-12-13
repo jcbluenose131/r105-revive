@@ -19,15 +19,17 @@ camera's microSD card so the camera can be driven from a phone browser.
 
 | Area | What it does |
 | --- | --- |
-| **Ingest** | Windows MTP pull through the Shell COM namespace (the R105 has no drive letter), plus plain-folder import with idempotent de-duplication. |
-| **Probe** | `ffprobe` structure report written to the calibration folder for real-hardware ground truth. |
+| **Ingest & File Manager** | Zero-terminal Windows MTP pull & delete through Shell COM namespace (the R105 has no drive letter), native Windows `FolderBrowserDialog` picker, removable microSD drive auto-detection, drag-and-drop upload, 320px FFmpeg thumbnails, batch/single delete, and Explorer reveal. |
+| **Probe** | `ffprobe` structure report with mtime+size caching written to the calibration folder for real-hardware ground truth. |
 | **Encoder** | One-frame real hardware probe across `h264_nvenc / h264_qsv / h264_amf / h264_videotoolbox / libx264` and picks the first that actually encodes. |
 | **VRAM lock** | Optional TCP JSON-Lines lock on `127.0.0.1:18899`, engaged only when an NVIDIA encoder is selected. Fail-open by design. |
 | **Stitch** | FFmpeg `v360` dual-fisheye to equirectangular, per-eye crop, exposure balance, seam 200% zoom preview. |
 | **Metadata** | Pure Python MP4 Spatial Media V2 (`st3d` + `sv3d`) injection with `stco`/`co64` chunk offset re-computation, plus JPEG `GPano` XMP injection. |
-| **Reframe** | Shortest-arc angle interpolation to `16:9 / 9:16 / 1:1` with guaranteed stereo AAC 48 kHz audio. |
-| **Web Studio** | FastAPI control plane on `127.0.0.1:18950` with a native WebGL ray-casting 360 player (no mesh, no pole distortion). |
+| **Reframe** | Multi-keyframe smoothstep path interpolation (`yaw / pitch / fov` from live timeline) to `16:9 / 9:16 / 1:1` with guaranteed stereo AAC 48 kHz audio. |
+| **Web Studio (`v1.1.1`)** | Zero-console 3-pane Darkroom NLE FastAPI workspace on `127.0.0.1:18950` with a responsive WebGL ray-casting 360° & **Little Planet** player, NLE transport scrubber, and instant shutdown overlay with safe USB MTP unplug guidance. |
 | **SD web remote** | Zero-dependency OLED-friendly page for the camera microSD card, driven by the camera's OSC interface. |
+
+Companion Android 64-bit mobile app (`GPL-3.0`): [`jcbluenose131/r105-opencompanion-android`](https://github.com/jcbluenose131/r105-opencompanion-android).
 
 ---
 
@@ -96,14 +98,13 @@ The repository never hard-codes a machine specific path.
 * Windows: `start_studio.bat`
 * macOS / Linux: `./start_studio.sh`
 
-### Portable Windows build (no Python, no install)
+### Portable Windows build (no Python, no install — `v1.1.1`)
 
-`R105-Revive-Studio-Portable-win64.zip` is a self-contained desktop package.
+`R105-Revive-Studio-Portable-win64.zip` is a self-contained, **zero-console-window** (`console=False` + `CREATE_NO_WINDOW`) desktop package.
 
-1. Unzip it anywhere.
-2. Double click `R105-Revive-Studio.exe`: the console prints the URL and the
-   browser opens the Web Studio on the first free port.
-3. Stop it with the **關閉工作台** (Shutdown) button in the top bar, or with Ctrl+C.
+1. Unzip it anywhere (download from [Releases](../../releases)).
+2. Double-click `R105-Revive-Studio.exe`: no terminal window pops up, single-instance shortcut reuse opens your default browser automatically on the first free port (`18950`).
+3. When finished, click **關閉工作台** (Shutdown) in the top-right corner: active video streams close, the backend server terminates cleanly (`Connection: close`), and an explicit overlay confirms it is safe to unplug the camera USB cable (Windows MTP/WPD requires no "Safely Remove Hardware" eject when idle).
 
 When the package ships an `ffmpeg/` sub folder it runs out of the box. When it
 does not, drop `ffmpeg.exe` and `ffprobe.exe` into `ffmpeg/` next to the
@@ -136,10 +137,19 @@ The remote page is fully offline: no CDN, no web font, no analytics.
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
 | `/api/system` | GET | Encoder, ffmpeg health, media root, free space, MTP devices, portable mode |
-| `/api/system/shutdown` | POST | Stop the portable launcher cleanly |
+| `/api/system/pick-folder` | POST | Native topmost Windows `FolderBrowserDialog` picker |
+| `/api/system/shutdown` | POST | Guaranteed backend exit with `Connection: close` |
 | `/api/ingest/mtp` | POST | Pull from the connected camera |
+| `/api/ingest/mtp/files` | GET | Inspect camera MTP files with local sync status (`already_pulled`) |
+| `/api/ingest/mtp/delete` | POST | Permanently delete selected originals from the connected camera |
+| `/api/ingest/drives` | GET | Auto-detect removable microSD drives and `DCIM` counts |
 | `/api/ingest/folder` | POST | Import a folder |
-| `/api/media` | GET | List raw, stitched and reframe assets |
+| `/api/media` | GET | List raw, stitched and reframe assets (cached `ffprobe` metadata) |
+| `/api/files/upload` | POST | Raw-body `.mp4`/`.jpg` upload for browser drag-and-drop |
+| `/api/files/thumb/{bucket}/{filename}` | GET | 320px JPEG thumbnail cached via FFmpeg |
+| `/api/files/reveal` | POST | Reveal asset in Windows Explorer (`/select`) |
+| `/api/files/delete-batch` | POST | Batch delete local media assets + cached thumbs |
+| `/api/files/{bucket}/{filename}` | GET / DELETE | Range-capable streaming or single-file delete |
 | `/api/probe` | POST | Probe one file |
 | `/api/calibration` | GET / POST | Read or write the calibration profile |
 | `/api/calibration/preview` | POST | Stitch a single frame and render a seam zoom |

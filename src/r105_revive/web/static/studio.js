@@ -985,13 +985,46 @@
     }
 
     if (el.shutdown) {
+      var shutdownOverlay = document.getElementById("shutdown-overlay");
+      var tryCloseBtn = document.getElementById("btn-try-close-tab");
+      if (tryCloseBtn) {
+        tryCloseBtn.addEventListener("click", function () {
+          window.close();
+        });
+      }
+      var showShutdownDone = function () {
+        if (shutdownOverlay) shutdownOverlay.hidden = false;
+        setHint(el.sys, "工作台已安全關閉");
+        try { window.close(); } catch (e) {}
+      };
+      var restoreShutdownBtn = function (msg) {
+        el.shutdown.disabled = false;
+        el.shutdown.textContent = "關閉工作台";
+        setHint(el.sys, msg);
+      };
       el.shutdown.addEventListener("click", function () {
+        if (el.video) {
+          el.video.pause();
+          el.video.removeAttribute("src");
+          try { el.video.load(); } catch (e) {}
+        }
         el.shutdown.disabled = true;
-        setHint(el.sys, "正在關閉工作台…");
+        el.shutdown.textContent = "關閉中…";
+        setHint(el.sys, "正在安全關閉工作台…");
         post("/api/system/shutdown", {}).then(function (payload) {
-          setHint(el.sys, payload.message || "已送出關閉要求");
+          if (payload && payload.ok) {
+            showShutdownDone();
+          } else {
+            restoreShutdownBtn((payload && payload.message) || "此模式無法從網頁關閉");
+          }
         }).catch(function () {
-          setHint(el.sys, "關閉要求失敗，請直接關閉視窗");
+          window.setTimeout(function () {
+            fetch("/api/system", { cache: "no-store" }).then(function () {
+              restoreShutdownBtn("工作台仍在執行，請再按一次或檢查本機行程");
+            }).catch(function () {
+              showShutdownDone();
+            });
+          }, 400);
         });
       });
     }

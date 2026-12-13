@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+import threading
 
 import pytest
 from fastapi.testclient import TestClient
@@ -158,3 +159,16 @@ def test_drives_and_redirect_stdio(client, monkeypatch, tmp_path):
     sys.stdout.write("windowless-ok\n")
     sys.stdout.flush()
     assert "windowless-ok" in (tmp_path / ".r105_revive" / "studio.log").read_text(encoding="utf-8")
+
+
+def test_shutdown_sets_connection_close_header(client):
+    called = threading.Event()
+    web_app.set_shutdown_hook(called.set)
+    try:
+        resp = client.post("/api/system/shutdown")
+    finally:
+        web_app.set_shutdown_hook(None)
+    assert resp.status_code == 200
+    assert resp.json()["ok"] is True
+    assert resp.headers.get("connection", "").lower() == "close"
+    assert called.wait(timeout=3)

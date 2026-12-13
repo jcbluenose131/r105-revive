@@ -18,15 +18,17 @@ microSD 卡上，讓你可以用手機瀏覽器直接操控相機。
 
 | 模組 | 說明 |
 | --- | --- |
-| **Ingest** | 以 Windows Shell COM 命名空間走 MTP 拉檔（R105 沒有磁碟代號），並支援一般資料夾匯入與冪等去重。 |
-| **Probe** | `ffprobe` 結構報告輸出到 calibration 資料夾作為實機基準。 |
+| **匯入與檔案管理** | 無黑窗以 Windows Shell COM 走 MTP 拉檔與刪檔（R105 沒有磁碟代號）、Windows 原生 `FolderBrowserDialog`、可移除式 microSD 讀卡機自動偵測、拖曳上傳、320px FFmpeg 縮圖、單筆/批次刪除與 Explorer 檔案定位。 |
+| **Probe** | `ffprobe` 結構報告輸出到 calibration 資料夾，並以 `mtime+size` 快取加速掃描。 |
 | **Encoder** | 對 `h264_nvenc / h264_qsv / h264_amf / h264_videotoolbox / libx264` 各跑一次 1 幀實測，選出真正可用的編碼器。 |
 | **VRAM lock** | 選用 `127.0.0.1:18899` 的 TCP JSON-Lines 顯存鎖，僅在選到 NVIDIA 編碼器時啟用，連不上即 Fail-Open。 |
 | **Stitch** | FFmpeg `v360` 雙魚眼轉等距柱狀、左右眼獨立裁切、亮度平衡與接縫 200% 放大預覽。 |
 | **Metadata** | 純 Python MP4 Spatial Media V2（`st3d` + `sv3d`）注入，含 `stco`/`co64` chunk offset 重算，以及 JPEG `GPano` XMP 注入。 |
-| **Reframe** | 最短弧角度插值輸出 `16:9 / 9:16 / 1:1`，音軌強制立體聲 AAC 48 kHz。 |
-| **Web Studio** | FastAPI 控制台（`127.0.0.1:18950`），內建原生 WebGL ray-casting 360 播放器（無網格、無極點畸變）。 |
+| **Reframe** | 支援時間軸多關鍵影格（`yaw / pitch / fov`）平滑插值輸出 `16:9 / 9:16 / 1:1`，音軌強制立體聲 AAC 48 kHz。 |
+| **Web Studio (`v1.1.1`)** | 無終端黑窗三欄暗房風格 FastAPI 控制台（`127.0.0.1:18950`），內建 WebGL ray-casting **360° 球面＋小行星透視**、NLE 時間軸與保證退出的「關閉工作台 + 安全拔除 USB MTP 引導」彈窗。 |
 | **SD web remote** | 部署於相機 microSD 的 OLED 友善零依賴頁面，透過相機 OSC 介面驅動。 |
+
+搭配使用的 64-bit 原生 Android 手機 App（GPL-3.0）：[`jcbluenose131/r105-opencompanion-android`](https://github.com/jcbluenose131/r105-opencompanion-android)。
 
 ---
 
@@ -94,14 +96,13 @@ cp .env.example .env
 * Windows：`start_studio.bat`
 * macOS / Linux：`./start_studio.sh`
 
-### Windows 可攜版（免裝 Python、免安裝）
+### Windows 可攜版（免裝 Python、免安裝 — `v1.1.1`）
 
-`R105-Revive-Studio-Portable-win64.zip` 是自帶所有相依的桌面軟體包。
+`R105-Revive-Studio-Portable-win64.zip` 是自帶所有相依的 **無黑窗（`console=False` + `CREATE_NO_WINDOW`）** 桌面軟體包。
 
-1. 解壓縮到任意位置。
-2. 雙擊 `R105-Revive-Studio.exe`：主控台會印出網址，瀏覽器會自動開啟 Web Studio
-   （自動挑選第一個空埠）。
-3. 用頂部列的「關閉工作台」按鈕或 Ctrl+C 即可乾淨關閉。
+1. 解壓縮到任意位置（可於 [Releases](../../releases) 下載）。
+2. 雙擊 `R105-Revive-Studio.exe`：全程不彈出終端機黑框，若背景已啟動則直接喚起瀏覽器分頁（單實例複用）。
+3. 使用完畢點擊右上角 **關閉工作台**：前端立即釋放影音串流、後端確保 `exit 0`（`Connection: close`），畫面顯示明確提示可安全拔除 USB 線（Windows MTP/WPD 閒置時無需右下角「安全移除硬體」）並關閉分頁。
 
 可攜包若含 `ffmpeg/` 子資料夾即為開箱即用；若未附帶，請把 `ffmpeg.exe` 與
 `ffprobe.exe` 放進執行檔旁的 `ffmpeg/` 資料夾（或加入系統 `PATH`）後重新啟動。
@@ -133,10 +134,19 @@ powershell -File packaging/build_portable.ps1
 | 端點 | Method | 用途 |
 | --- | --- | --- |
 | `/api/system` | GET | 編碼器、ffmpeg 健康度、媒體根目錄、可用空間、MTP 裝置、可攜模式 |
-| `/api/system/shutdown` | POST | 讓可攜版啟動器乾淨關閉 |
+| `/api/system/pick-folder` | POST | 開啟 Windows 原生最上層資料夾挑選器 |
+| `/api/system/shutdown` | POST | 強制保證後端乾淨關閉（`Connection: close`） |
 | `/api/ingest/mtp` | POST | 從已連線相機拉檔 |
+| `/api/ingest/mtp/files` | GET | 檢視相機 MTP 檔案與本機同步狀態（`already_pulled`） |
+| `/api/ingest/mtp/delete` | POST | 從已連線相機記憶卡永久刪除選取原檔 |
+| `/api/ingest/drives` | GET | 自動偵測可移除式 microSD 讀卡機與 DCIM 數量 |
 | `/api/ingest/folder` | POST | 匯入資料夾 |
-| `/api/media` | GET | 列出 raw / stitched / reframe 素材 |
+| `/api/media` | GET | 列出 raw / stitched / reframe 素材（含快取 probe 資訊） |
+| `/api/files/upload` | POST | 拖曳上傳 `.mp4`/`.jpg` 至媒體庫 |
+| `/api/files/thumb/{bucket}/{filename}` | GET | 產生並快取 320px JPEG 縮圖 |
+| `/api/files/reveal` | POST | 在 Windows Explorer 選取顯示檔案 |
+| `/api/files/delete-batch` | POST | 批次刪除本地檔案與縮圖快取 |
+| `/api/files/{bucket}/{filename}` | GET / DELETE | 支援 Range 串流或單筆刪除 |
 | `/api/probe` | POST | 探測單一檔案 |
 | `/api/calibration` | GET / POST | 讀寫校準設定 |
 | `/api/calibration/preview` | POST | 單幀縫合預覽與接縫放大圖 |

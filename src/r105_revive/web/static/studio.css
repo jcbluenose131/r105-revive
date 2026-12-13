@@ -76,7 +76,8 @@ body {
   border: 1px solid var(--line-strong); transition: 120ms ease;
 }
 .btn-inline:hover { border-color: var(--accent); color: #fff; }
-.btn-danger-ghost:hover { border-color: var(--danger); color: #fca5a5; background: var(--danger-soft); }
+.btn-danger-ghost { color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.12); }
+.btn-danger-ghost:hover { border-color: var(--danger); color: #fff; background: rgba(239, 68, 68, 0.28); }
 .btn-inline:disabled { opacity: .45; cursor: not-allowed; }
 
 .banner {
