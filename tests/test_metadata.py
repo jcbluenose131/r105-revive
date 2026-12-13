@@ -69,6 +69,28 @@ def _probe(path):
     return json.loads(proc.stdout)
 
 
+def _frame_md5(path):
+    """MD5 of the first decoded frame, used to prove the payload still decodes."""
+    proc = subprocess.run(
+        [FFMPEG, "-v", "error", "-i", str(path), "-frames:v", "1", "-f", "md5", "-"],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    return proc.stdout.strip()
+
+
+def _decodes_cleanly(path):
+    proc = subprocess.run(
+        [FFMPEG, "-v", "error", "-i", str(path), "-f", "null", "-"],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    return proc.returncode == 0, (proc.stderr or "").strip()
+
+
 def test_spatial_boxes_have_the_expected_types():
     st3d, sv3d = build_spatial_v2_boxes("r105-revive")
     assert st3d[4:8] == b"st3d"
@@ -86,6 +108,11 @@ def test_inject_video_360_metadata_is_verified_by_ffprobe(tmp_path):
     assert result.ok is True
     assert target.exists()
     assert verify_video_360_metadata(target) is True
+
+    # The injected file must still decode to exactly the same picture.
+    ok, errors = _decodes_cleanly(target)
+    assert ok is True, errors[-2000:]
+    assert _frame_md5(target) == _frame_md5(source)
 
 
 @pytest.mark.skipif(FFMPEG is None or FFPROBE is None, reason="ffmpeg is not available")
@@ -112,6 +139,12 @@ def test_faststart_layout_shifts_the_chunk_offsets(tmp_path):
     assert result.ok is True
     assert "shift=0" in result.details or "shift=" in result.details
     assert verify_video_360_metadata(target) is True
+
+    # A faststart file has the moov atom in front of the mdat atom, so the
+    # chunk offsets have to be shifted exactly once, not twice.
+    ok, errors = _decodes_cleanly(target)
+    assert ok is True, errors[-2000:]
+    assert _frame_md5(target) == _frame_md5(source)
     after = _probe(target)
     assert [s for s in after["streams"] if s["codec_type"] == "audio"]
     assert float(after["format"]["duration"]) == pytest.approx(2.0, abs=0.4)

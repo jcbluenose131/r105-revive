@@ -134,20 +134,6 @@ def _rebuild_moov_with_spatial(moov_payload, st3d_box, sv3d_box, delta=0):
                 out.extend(_make_box(btype, walk_container(payload, btype)))
             elif btype == b"stsd" and btype_parent == b"stbl":
                 out.extend(_make_box(b"stsd", _inject_into_stsd(payload, st3d_box, sv3d_box)))
-            elif delta != 0 and btype == b"stco" and len(payload) >= 8:
-                count = struct.unpack_from(">I", payload, 4)[0]
-                new_p = bytearray(payload[:8])
-                for i in range(count):
-                    off = struct.unpack_from(">I", payload, 8 + i * 4)[0]
-                    new_p.extend(struct.pack(">I", off + delta))
-                out.extend(_make_box(b"stco", bytes(new_p)))
-            elif delta != 0 and btype == b"co64" and len(payload) >= 8:
-                count = struct.unpack_from(">I", payload, 4)[0]
-                new_p = bytearray(payload[:8])
-                for i in range(count):
-                    off = struct.unpack_from(">Q", payload, 8 + i * 8)[0]
-                    new_p.extend(struct.pack(">Q", off + delta))
-                out.extend(_make_box(b"co64", bytes(new_p)))
             else:
                 out.extend(buf[pos : pos + size])
         return bytes(out)
@@ -178,6 +164,9 @@ def _rebuild_moov_with_spatial(moov_payload, st3d_box, sv3d_box, delta=0):
                 out.extend(buf[pos : pos + size])
         return bytes(out)
 
+    # The injection itself never moves any chunk offset; when the moov atom
+    # grows in front of the mdat atom the shift is applied exactly once by
+    # shift_all_tracks for every track (video and audio).
     injected_payload = walk_container(moov_payload, b"moov")
     new_moov_tmp = _make_box(b"moov", injected_payload)
     if delta == 0:
