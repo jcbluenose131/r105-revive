@@ -40,7 +40,9 @@ foreach ($item in $pc.Items()) {
 }
 
 if (-not $cam) {
-    @{ ok = $false; device = $null; error = "MTP_DEVICE_NOT_FOUND"; items = @() } | ConvertTo-Json -Depth 5 -Compress
+    $err = @{ ok = $false; device = $null; error = "MTP_DEVICE_NOT_FOUND" }
+    $err["items"] = @()
+    $err | ConvertTo-Json -Depth 5 -Compress
     exit 0
 }
 
@@ -84,7 +86,10 @@ Walk-MtpFolder ($cam.GetFolder) "" 0
 
 if ($Mode -eq "list") {
     $outItems = $found | ForEach-Object {
-        @{ name = $_.name; rel_path = $_.rel_path; size = $_.size; modified = $_.modified; ext = $_.ext }
+        $row = @{ name = $_.name; rel_path = $_.rel_path; size = $_.size }
+        $row["modified"] = $_.modified
+        $row["ext"] = $_.ext
+        $row
     }
     @{ ok = $true; device = $cam.Name; items = @($outItems) } | ConvertTo-Json -Depth 5 -Compress
     exit 0
@@ -99,7 +104,10 @@ foreach ($entry in $found) {
     if ((Test-Path $targetPath) -and ($Overwrite -eq 0)) {
         $existingSize = (Get-Item $targetPath).Length
         if ($entry.size -le 0 -or $existingSize -eq $entry.size) {
-            [void]$results.Add(@{ name = $entry.name; status = "skipped"; path = $targetPath; size = $existingSize })
+            $skip = @{ name = $entry.name; status = "skipped" }
+            $skip["path"] = $targetPath
+            $skip["size"] = $existingSize
+            [void]$results.Add($skip)
             continue
         }
     }
