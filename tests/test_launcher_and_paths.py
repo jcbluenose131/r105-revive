@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -55,7 +56,8 @@ def test_resolve_tool_bin_falls_back_to_the_bare_name():
 
 def test_resolve_tool_bin_finds_a_sibling_executable(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "app_dir", lambda: tmp_path)
-    tool = tmp_path / "ffmpeg" / "ffmpeg.exe"
+    exe_name = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
+    tool = tmp_path / "ffmpeg" / exe_name
     tool.parent.mkdir(parents=True)
     tool.write_bytes(b"stub")
     resolved = paths.resolve_tool_bin("ffmpeg")
