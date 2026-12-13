@@ -20,11 +20,24 @@
     "uniform float u_fov;",
     "uniform float u_aspect;",
     "uniform float u_mode;",
+    "uniform float u_source_mode;",
+    "uniform float u_dfisheye_fov;",
+    "uniform float u_blend_rad;",
     "varying vec2 v_uv;",
     "",
     "const float PI = 3.14159265359;",
     "",
     "void main() {",
+    "    if (u_source_mode > 1.5) {",
+    "        vec2 fit = vec2(v_uv.x * 0.5 + 0.5, 0.5 - v_uv.y * 0.5 * (u_aspect > 2.0 ? u_aspect * 0.5 : 1.0) / (u_aspect < 2.0 ? 2.0 / max(u_aspect, 0.2) : 1.0));",
+    "        if (fit.x < 0.0 || fit.x > 1.0 || fit.y < 0.0 || fit.y > 1.0) {",
+    "            gl_FragColor = vec4(0.02, 0.024, 0.032, 1.0);",
+    "        } else {",
+    "            gl_FragColor = texture2D(u_tex, fit);",
+    "        }",
+    "        return;",
+    "    }",
+    "",
     "    vec3 dir;",
     "    if (u_mode > 0.5) {",
     "        float scale = tan(clamp(u_fov, 0.35, 2.4) * 0.5) * 1.15;",
@@ -47,6 +60,23 @@
     "    float sy = sin(u_yaw);",
     "    vec3 dirW = vec3(dirP.x * cy + dirP.z * sy, dirP.y, -dirP.x * sy + dirP.z * cy);",
     "",
+    "    if (u_source_mode > 0.5) {",
+    "        float halfFov = max(u_dfisheye_fov * 0.5, 0.5);",
+    "        float halfBlend = max(u_blend_rad * 0.5, 0.01);",
+    "        float plen = length(dirW.xy);",
+    "        vec2 axis = plen > 1e-6 ? (dirW.xy / plen) : vec2(1.0, 0.0);",
+    "        float thetaF = acos(clamp(dirW.z, -1.0, 1.0));",
+    "        float thetaB = PI - thetaF;",
+    "        float rf = (thetaF / halfFov) * 0.985;",
+    "        float rb = (thetaB / halfFov) * 0.985;",
+    "        vec2 uvF = vec2(0.75 + axis.x * rf * 0.25, 0.5 - axis.y * rf * 0.5);",
+    "        vec2 uvB = vec2(0.25 - axis.x * rb * 0.25, 0.5 - axis.y * rb * 0.5);",
+    "        float t = clamp((0.5 * PI + halfBlend - thetaF) / (2.0 * halfBlend), 0.0, 1.0);",
+    "        float w = 0.5 - 0.5 * cos(PI * t);",
+    "        gl_FragColor = mix(texture2D(u_tex, clamp(uvB, vec2(0.001), vec2(0.499, 0.999))), texture2D(u_tex, clamp(uvF, vec2(0.501, 0.001), vec2(0.999))), w);",
+    "        return;",
+    "    }",
+    "",
     "    float lon = atan(dirW.x, dirW.z);",
     "    float lat = asin(clamp(dirW.y, -1.0, 1.0));",
     "    vec2 equirectUV = vec2(fract(0.5 + lon / (2.0 * PI)), clamp(0.5 - lat / PI, 0.0, 1.0));",
@@ -60,6 +90,10 @@
     empty: document.getElementById("viewer-empty"),
     emptyTitle: document.getElementById("viewer-empty-title"),
     video: document.getElementById("src-video"),
+    flatVideo: document.getElementById("flat-video"),
+    hudTop: document.getElementById("hud-top"),
+    transportBar: document.getElementById("transport-bar"),
+    btnModeRaw: document.getElementById("btn-mode-raw"),
     hudFile: document.getElementById("hud-file"),
     hudYaw: document.getElementById("hud-yaw"),
     hudPitch: document.getElementById("hud-pitch"),
@@ -108,6 +142,7 @@
     pitch: 0,
     fov: 90,
     projMode: "rectilinear",
+    sourceLayout: "equirectangular",
     bucket: "raw",
     files: [],
     selectedNames: {},
@@ -338,6 +373,15 @@
       drawVideoToTexture();
     }
     var program = state.program;
+    var dfovDeg = Number((document.getElementById("cal-ih-fov") || {}).value) || 194;
+    var blendDeg = Number((document.getElementById("cal-blend") || {}).value);
+    if (!Number.isFinite(blendDeg)) blendDeg = 14;
+    var srcMode = 0.0;
+    if (state.projMode === "raw") {
+      srcMode = 2.0;
+    } else if (state.sourceLayout === "dual_fisheye") {
+      srcMode = 1.0;
+    }
     gl.viewport(0, 0, el.canvas.width, el.canvas.height);
     gl.useProgram(program);
     gl.uniform1f(gl.getUniformLocation(program, "u_yaw"), (state.yaw * Math.PI) / 180);
@@ -345,6 +389,9 @@
     gl.uniform1f(gl.getUniformLocation(program, "u_fov"), (state.fov * Math.PI) / 180);
     gl.uniform1f(gl.getUniformLocation(program, "u_aspect"), el.canvas.width / Math.max(1, el.canvas.height));
     gl.uniform1f(gl.getUniformLocation(program, "u_mode"), state.projMode === "planet" ? 1.0 : 0.0);
+    gl.uniform1f(gl.getUniformLocation(program, "u_source_mode"), srcMode);
+    gl.uniform1f(gl.getUniformLocation(program, "u_dfisheye_fov"), (dfovDeg * Math.PI) / 180);
+    gl.uniform1f(gl.getUniformLocation(program, "u_blend_rad"), (blendDeg * Math.PI) / 180);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     updateHud();
     window.requestAnimationFrame(render);
@@ -437,6 +484,7 @@
       };
       setVal("cal-ih-fov", prof.ih_fov);
       setVal("cal-iv-fov", prof.iv_fov);
+      setVal("cal-blend", prof.blend_deg);
       setVal("cal-yaw", prof.yaw);
       setVal("cal-pitch", prof.pitch);
       setVal("cal-roll", prof.roll);
@@ -741,6 +789,49 @@
     state.currentMeta = metaItem || state.files.find(function (f) { return f.name === name; }) || null;
     updateSelectedCard();
     var url = "/api/files/" + state.bucket + "/" + encodeURIComponent(name);
+    var probe = (state.currentMeta && state.currentMeta.probe) || {};
+    var isFlatClip = state.bucket === "reframe";
+
+    if (isFlatClip) {
+      if (el.video) {
+        el.video.pause();
+        el.video.removeAttribute("src");
+      }
+      if (el.empty) el.empty.style.display = "none";
+      if (el.hudTop) el.hudTop.hidden = true;
+      if (el.transportBar) el.transportBar.hidden = true;
+      if (el.flatVideo) {
+        el.flatVideo.hidden = false;
+        el.flatVideo.src = url;
+        el.flatVideo.load();
+        var fp = el.flatVideo.play();
+        if (fp && typeof fp.catch === "function") fp.catch(function () {});
+      }
+      syncTransportState();
+      return;
+    }
+
+    if (el.flatVideo) {
+      el.flatVideo.pause();
+      el.flatVideo.removeAttribute("src");
+      el.flatVideo.hidden = true;
+    }
+    if (el.hudTop) el.hudTop.hidden = false;
+    if (el.transportBar) el.transportBar.hidden = false;
+
+    state.sourceLayout = probe.detected_layout || (state.bucket === "raw" ? "dual_fisheye" : "equirectangular");
+    if (el.btnModeRaw) {
+      el.btnModeRaw.hidden = state.sourceLayout !== "dual_fisheye";
+    }
+    if (state.projMode === "raw" && state.sourceLayout !== "dual_fisheye") {
+      state.projMode = "rectilinear";
+      var m360 = document.getElementById("btn-mode-360");
+      var mPl = document.getElementById("btn-mode-planet");
+      if (m360) m360.classList.add("active");
+      if (mPl) mPl.classList.remove("active");
+      if (el.btnModeRaw) el.btnModeRaw.classList.remove("active");
+    }
+
     if (/\.(jpg|jpeg)$/i.test(name)) {
       if (el.video) {
         el.video.pause();
@@ -940,18 +1031,16 @@
     // Projection mode switch & reset
     var mode360 = document.getElementById("btn-mode-360");
     var modePlanet = document.getElementById("btn-mode-planet");
-    if (mode360 && modePlanet) {
-      mode360.addEventListener("click", function () {
-        state.projMode = "rectilinear";
-        mode360.classList.add("active");
-        modePlanet.classList.remove("active");
-      });
-      modePlanet.addEventListener("click", function () {
-        state.projMode = "planet";
-        modePlanet.classList.add("active");
-        mode360.classList.remove("active");
-      });
-    }
+    var modeRaw = document.getElementById("btn-mode-raw");
+    var setProjMode = function (proj) {
+      state.projMode = proj;
+      if (mode360) mode360.classList.toggle("active", proj === "rectilinear");
+      if (modePlanet) modePlanet.classList.toggle("active", proj === "planet");
+      if (modeRaw) modeRaw.classList.toggle("active", proj === "raw");
+    };
+    if (mode360) mode360.addEventListener("click", function () { setProjMode("rectilinear"); });
+    if (modePlanet) modePlanet.addEventListener("click", function () { setProjMode("planet"); });
+    if (modeRaw) modeRaw.addEventListener("click", function () { setProjMode("raw"); });
     var resetBtn = document.getElementById("btn-reset-view");
     if (resetBtn) {
       resetBtn.addEventListener("click", function () {
@@ -1209,9 +1298,11 @@
 
     // Calibration controls
     var readProfileForm = function () {
+      var blendVal = Number((document.getElementById("cal-blend") || {}).value);
       return {
-        ih_fov: Number((document.getElementById("cal-ih-fov") || {}).value) || 192,
-        iv_fov: Number((document.getElementById("cal-iv-fov") || {}).value) || 192,
+        ih_fov: Number((document.getElementById("cal-ih-fov") || {}).value) || 194,
+        iv_fov: Number((document.getElementById("cal-iv-fov") || {}).value) || 194,
+        blend_deg: Number.isFinite(blendVal) ? blendVal : 14,
         yaw: Number((document.getElementById("cal-yaw") || {}).value) || 0,
         pitch: Number((document.getElementById("cal-pitch") || {}).value) || 0,
         roll: Number((document.getElementById("cal-roll") || {}).value) || 0,
@@ -1239,6 +1330,7 @@
           if (pImg) pImg.src = pUrl;
           if (zImg) zImg.src = payload.seam_zoom_url + "?t=" + Date.now();
           if (box) box.hidden = false;
+          state.sourceLayout = "equirectangular";
           loadImageIntoViewer(pUrl);
           setJobStatus("接縫預覽已更新（360° 視窗與 200% 接縫放大已載入）", "ok");
         }).catch(function (err) {

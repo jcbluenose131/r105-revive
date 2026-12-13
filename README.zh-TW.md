@@ -20,12 +20,12 @@ microSD 卡上，讓你可以用手機瀏覽器直接操控相機。
 | --- | --- |
 | **匯入與檔案管理** | 無黑窗以 Windows Shell COM 走 MTP 拉檔與刪檔（R105 沒有磁碟代號）、Windows 原生 `FolderBrowserDialog`、可移除式 microSD 讀卡機自動偵測、拖曳上傳、320px FFmpeg 縮圖、單筆/批次刪除與 Explorer 檔案定位。 |
 | **Probe** | `ffprobe` 結構報告輸出到 calibration 資料夾，並以 `mtime+size` 快取加速掃描。 |
-| **Encoder** | 對 `h264_nvenc / h264_qsv / h264_amf / h264_videotoolbox / libx264` 各跑一次 1 幀實測，選出真正可用的編碼器。 |
+| **Encoder** | 對 `h264_nvenc / h264_qsv / h264_amf / h264_videotoolbox / libx264` 各跑 1 幀實測並套用高畫質碼率控制（`-global_quality 18` / `-cq 18` / `-crf 17`），完整保留原廠 16.9 Mbps 畫質細節。 |
 | **VRAM lock** | 選用 `127.0.0.1:18899` 的 TCP JSON-Lines 顯存鎖，僅在選到 NVIDIA 編碼器時啟用，連不上即 Fail-Open。 |
-| **Stitch** | FFmpeg `v360` 雙魚眼轉等距柱狀、左右眼獨立裁切、亮度平衡與接縫 200% 放大預覽。 |
+| **Stitch (`v1.2.0`)** | 16-bit LUT `remap` ＋ `14°` 餘弦羽化 `maskedmerge`（全 `gbrp` 色彩通道無色帶），徹底消除 ±90° 硬切割接縫與斜線，附接縫 200% 放大與曝光平衡。 |
 | **Metadata** | 純 Python MP4 Spatial Media V2（`st3d` + `sv3d`）注入，含 `stco`/`co64` chunk offset 重算，以及 JPEG `GPano` XMP 注入。 |
-| **Reframe** | 支援時間軸多關鍵影格（`yaw / pitch / fov`）平滑插值輸出 `16:9 / 9:16 / 1:1`，音軌強制立體聲 AAC 48 kHz。 |
-| **Web Studio (`v1.1.1`)** | 無終端黑窗三欄暗房風格 FastAPI 控制台（`127.0.0.1:18950`），內建 WebGL ray-casting **360° 球面＋小行星透視**、NLE 時間軸與保證退出的「關閉工作台 + 安全拔除 USB MTP 引導」彈窗。 |
+| **Reframe** | 依據長寬比精確配對 `h_fov + v_fov` 輸出一般平面 `16:9 / 9:16 / 1:1` 影片，強制立體聲 AAC 48 kHz，徹底消除直式人臉拉長變形。 |
+| **Web Studio (`v1.2.0`)** | 無終端黑窗三欄暗房工作台（`127.0.0.1:18950`），具備三模式預覽（相機原檔即時雙魚眼羽化 360°＋成品 360°/小行星＋平面裁切獨立影片播放器）與保證退出導引。 |
 | **SD web remote** | 部署於相機 microSD 的 OLED 友善零依賴頁面，透過相機 OSC 介面驅動。 |
 
 搭配使用的 64-bit 原生 Android 手機 App（GPL-3.0）：[`jcbluenose131/r105-opencompanion-android`](https://github.com/jcbluenose131/r105-opencompanion-android)。
@@ -96,7 +96,7 @@ cp .env.example .env
 * Windows：`start_studio.bat`
 * macOS / Linux：`./start_studio.sh`
 
-### Windows 可攜版（免裝 Python、免安裝 — `v1.1.1`）
+### Windows 可攜版（免裝 Python、免安裝 — `v1.2.0`）
 
 `R105-Revive-Studio-Portable-win64.zip` 是自帶所有相依的 **無黑窗（`console=False` + `CREATE_NO_WINDOW`）** 桌面軟體包。
 

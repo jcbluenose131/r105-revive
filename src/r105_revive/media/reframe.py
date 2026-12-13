@@ -14,6 +14,7 @@ mathematics defined by the engineering spec.
 
 from __future__ import annotations
 
+import math
 import subprocess
 from pathlib import Path
 
@@ -79,7 +80,21 @@ def _interval_string(start, end):
     return "%s-%s" % (_num(start), _num(end))
 
 
-def build_reframe_filter(keyframes, aspect="16:9", interp="cube"):
+def _fov_pair(fov_deg, width, height):
+    """Compute square-pixel (h_fov, v_fov) matching the target frame aspect ratio."""
+    fov = float(fov_deg)
+    if height > width:
+        v_fov = max(35.0, min(125.0, fov * 1.05))
+        h_rad = 2.0 * math.atan(math.tan(math.radians(v_fov) * 0.5) * (width / float(height)))
+        h_fov = max(20.0, min(120.0, math.degrees(h_rad)))
+        return h_fov, v_fov
+    h_fov = max(25.0, min(130.0, fov))
+    v_rad = 2.0 * math.atan(math.tan(math.radians(h_fov) * 0.5) * (height / float(width)))
+    v_fov = max(20.0, min(125.0, math.degrees(v_rad)))
+    return h_fov, v_fov
+
+
+def build_reframe_filter(keyframes, aspect="16:9", interp="lanczos"):
     """Return the FFmpeg filter chain that reframes an equirectangular source."""
     width, height = ASPECT_SIZES.get(aspect, ASPECT_SIZES["16:9"])
     frames = list(keyframes or [])
@@ -88,16 +103,18 @@ def build_reframe_filter(keyframes, aspect="16:9", interp="cube"):
 
     frames.sort(key=lambda k: float(k.t))
     base = frames[0]
+    base_hfov, base_vfov = _fov_pair(base.fov, width, height)
     geometry = "w=%d:h=%d:interp=%s" % (width, height, interp)
 
     if len(frames) == 1:
         return (
-            "v360=input=equirect:output=flat:yaw=%s:pitch=%s:roll=%s:h_fov=%s:%s"
+            "v360=input=equirect:output=flat:yaw=%s:pitch=%s:roll=%s:h_fov=%s:v_fov=%s:%s"
             % (
                 _num(base.yaw),
                 _num(base.pitch),
                 _num(base.roll),
-                _num(base.fov),
+                _num(base_hfov),
+                _num(base_vfov),
                 geometry,
             )
         )
@@ -106,16 +123,20 @@ def build_reframe_filter(keyframes, aspect="16:9", interp="cube"):
     for index in range(len(frames) - 1):
         current = frames[index]
         following = frames[index + 1]
+        cur_h, cur_v = _fov_pair(current.fov, width, height)
+        next_h, next_v = _fov_pair(following.fov, width, height)
         span = _interval_string(current.t, following.t)
         commands = [
             "[expr] v360 yaw %s" % _expr(current.yaw, following.yaw),
             "[expr] v360 pitch %s" % _expr(current.pitch, following.pitch),
             "[expr] v360 roll %s" % _expr(current.roll, following.roll),
-            "[expr] v360 h_fov %s" % _expr(current.fov, following.fov),
+            "[expr] v360 h_fov %s" % _expr(cur_h, next_h),
+            "[expr] v360 v_fov %s" % _expr(cur_v, next_v),
         ]
         intervals.append("%s %s" % (span, ",".join(commands)))
 
     tail = frames[-1]
+    tail_h, tail_v = _fov_pair(tail.fov, width, height)
     intervals.append(
         "%s %s"
         % (
@@ -125,7 +146,8 @@ def build_reframe_filter(keyframes, aspect="16:9", interp="cube"):
                     "[expr] v360 yaw %s" % _num(tail.yaw),
                     "[expr] v360 pitch %s" % _num(tail.pitch),
                     "[expr] v360 roll %s" % _num(tail.roll),
-                    "[expr] v360 h_fov %s" % _num(tail.fov),
+                    "[expr] v360 h_fov %s" % _num(tail_h),
+                    "[expr] v360 v_fov %s" % _num(tail_v),
                 ]
             ),
         )
@@ -133,13 +155,14 @@ def build_reframe_filter(keyframes, aspect="16:9", interp="cube"):
 
     commands = ";".join(intervals)
     return (
-        "sendcmd=c='%s',v360=input=equirect:output=flat:yaw=%s:pitch=%s:roll=%s:h_fov=%s:%s"
+        "sendcmd=c='%s',v360=input=equirect:output=flat:yaw=%s:pitch=%s:roll=%s:h_fov=%s:v_fov=%s:%s"
         % (
             commands,
             _num(base.yaw),
             _num(base.pitch),
             _num(base.roll),
-            _num(base.fov),
+            _num(base_hfov),
+            _num(base_vfov),
             geometry,
         )
     )

@@ -63,9 +63,9 @@
         <button type="button" class="link-btn" id="btn-open-root">開啟資料夾</button>
       </div>
       <div class="tabs" role="tablist">
-        <button type="button" class="tab active" data-bucket="raw">Raw 原檔</button>
-        <button type="button" class="tab" data-bucket="stitched_360">Stitched 360</button>
-        <button type="button" class="tab" data-bucket="reframe">Reframe</button>
+        <button type="button" class="tab active" data-bucket="raw">相機原檔 (Raw)</button>
+        <button type="button" class="tab" data-bucket="stitched_360">360° 全景成品</button>
+        <button type="button" class="tab" data-bucket="reframe">平面裁切影片</button>
       </div>
       <div class="lib-toolbar">
         <input type="search" id="file-search" placeholder="搜尋檔名…">
@@ -94,10 +94,11 @@
         <div class="empty-sub">左鍵拖曳環視 · 滾輪縮放視角 · 支援小行星透視與 Keyframe 運鏡</div>
       </div>
 
-      <div class="hud-top">
-        <div class="mode-switch">
+      <div class="hud-top" id="hud-top">
+        <div class="mode-switch" id="mode-switch">
           <button type="button" class="seg-btn active" id="btn-mode-360" data-proj="rectilinear">360° 球面</button>
           <button type="button" class="seg-btn" id="btn-mode-planet" data-proj="planet">小行星透視</button>
+          <button type="button" class="seg-btn" id="btn-mode-raw" data-proj="raw" hidden>雙魚眼原圖</button>
           <button type="button" class="seg-btn" id="btn-reset-view" title="重設視角與視野">重設視角</button>
         </div>
         <div class="hud" id="viewer-hud">
@@ -108,6 +109,7 @@
         </div>
       </div>
       <video id="src-video" playsinline muted crossorigin="anonymous"></video>
+      <video id="flat-video" class="flat-video" controls playsinline hidden></video>
     </div>
 
     <div class="transport" id="transport-bar">
@@ -141,7 +143,7 @@
         </div>
 
         <div class="card">
-          <h2>360° 全景縫合與空間標籤</h2>
+          <h2>360° 無縫羽化縫合與相片標籤</h2>
           <label>音訊軌處理模式
             <select id="stitch-audio-mode">
               <option value="copy">保留原音軌 (含 5.1 / AAC Passthrough)</option>
@@ -149,41 +151,44 @@
               <option value="none">移除音訊</option>
             </select>
           </label>
-          <button type="button" class="btn btn-accent" id="btn-stitch">縫合 360° 影片 (含 Spatial V2)</button>
-          <button type="button" class="btn" id="btn-tag-photo">照片補寫 GPano (三星相簿 / Google 相簿)</button>
+          <button type="button" class="btn btn-accent" id="btn-stitch">無縫羽化縫合 360° 影片（高碼率）</button>
+          <button type="button" class="btn" id="btn-tag-photo">補寫 360° 照片標籤 (GPano)</button>
+          <p class="hint" style="margin-top:6px;">GPano 是 Google / 三星相簿辨識 360° 照片的標籤（相機原檔多半已有，照片被 LINE / 修圖裁切掉時再點此補回即可）。</p>
         </div>
 
         <div class="card">
-          <h2>平面運鏡 Reframe 剪輯</h2>
+          <h2>平面裁切（轉成一般直式／橫式影片）</h2>
+          <p class="hint" style="margin-bottom:8px;">把 360° 全景從你喜歡的鏡頭視角「截成一般平面影片」，方便上傳 IG Reels、Shorts、YouTube 或 LINE。</p>
           <label>輸出長寬比
             <select id="reframe-aspect">
-              <option value="9:16">9:16 (Reels / Shorts / TikTok)</option>
-              <option value="16:9">16:9 (YouTube 1080p)</option>
-              <option value="1:1">1:1 (IG 正方形)</option>
+              <option value="9:16">9:16 直式短影音 (Reels / Shorts / TikTok)</option>
+              <option value="16:9">16:9 橫式標準 (YouTube 1080p)</option>
+              <option value="1:1">1:1 正方形 (IG 貼文)</option>
             </select>
           </label>
           <div class="kf-head">
-            <span>關鍵影格序列 (<strong id="kf-count">0</strong>)</span>
+            <span>鏡頭運鏡關鍵影格 (<strong id="kf-count">0</strong>)</span>
             <button type="button" class="link-btn" id="btn-clear-kf">清空</button>
           </div>
           <ul class="kf-list" id="kf-list">
-            <li class="kf-empty">未設定關鍵影格：匯出時將鎖定目前 360° 視角</li>
+            <li class="kf-empty">未設定關鍵影格：將固定鎖定你目前拖曳對準的 360° 視角</li>
           </ul>
-          <button type="button" class="btn btn-accent" id="btn-reframe">依當前視角 / 關鍵影格 Reframe 匯出</button>
+          <button type="button" class="btn btn-accent" id="btn-reframe">匯出一般平面影片</button>
         </div>
       </div>
 
       <!-- Tab 2: Dual Fisheye Calibration -->
       <div class="ins-panel" data-ins-panel="calibration" hidden>
         <div class="card">
-          <h2>LG-R105 雙魚眼鏡頭校準</h2>
+          <h2>LG-R105 雙魚眼鏡頭校準與羽化</h2>
           <div class="grid2">
-            <label>IH_FOV<input type="number" id="cal-ih-fov" value="192" step="1" min="170" max="220"></label>
-            <label>IV_FOV<input type="number" id="cal-iv-fov" value="192" step="1" min="170" max="220"></label>
+            <label>IH_FOV<input type="number" id="cal-ih-fov" value="194" step="1" min="170" max="220"></label>
+            <label>IV_FOV<input type="number" id="cal-iv-fov" value="194" step="1" min="170" max="220"></label>
+            <label>羽化寬度 (°)<input type="number" id="cal-blend" value="14" step="1" min="0" max="30"></label>
+            <label>曝光平衡<input type="number" id="cal-exposure" value="0" step="0.02" min="-0.4" max="0.4"></label>
             <label>YAW<input type="number" id="cal-yaw" value="0" step="1"></label>
             <label>PITCH<input type="number" id="cal-pitch" value="0" step="1"></label>
             <label>ROLL<input type="number" id="cal-roll" value="0" step="1"></label>
-            <label>曝光平衡<input type="number" id="cal-exposure" value="0" step="0.02" min="-0.4" max="0.4"></label>
           </div>
           <div class="btn-row">
             <button type="button" class="btn" id="btn-calibration-preview">渲染接縫預覽 (200%)</button>

@@ -34,19 +34,51 @@ class EncoderProfile:
 
 
 H264_CANDIDATES = (
-    EncoderProfile("h264_nvenc", "yuv420p", "nvenc", True, True, ("-preset", "p4", "-rc", "vbr")),
-    EncoderProfile("h264_qsv", "nv12", "qsv", True, False, ("-preset", "medium")),
-    EncoderProfile("h264_amf", "nv12", "amf", True, False, ("-quality", "balanced")),
-    EncoderProfile("h264_videotoolbox", "yuv420p", "videotoolbox", True, False, ()),
-    EncoderProfile("libx264", "yuv420p", "cpu", False, False, ("-preset", "medium")),
+    EncoderProfile(
+        "h264_nvenc",
+        "yuv420p",
+        "nvenc",
+        True,
+        True,
+        ("-preset", "p5", "-rc", "vbr", "-cq", "18", "-b:v", "0"),
+    ),
+    EncoderProfile(
+        "h264_qsv", "nv12", "qsv", True, False, ("-preset", "slow", "-global_quality", "18")
+    ),
+    EncoderProfile(
+        "h264_amf",
+        "nv12",
+        "amf",
+        True,
+        False,
+        ("-quality", "quality", "-rc", "cqp", "-qp_i", "18", "-qp_p", "18"),
+    ),
+    EncoderProfile("h264_videotoolbox", "yuv420p", "videotoolbox", True, False, ("-q:v", "72")),
+    EncoderProfile("libx264", "yuv420p", "cpu", False, False, ("-preset", "medium", "-crf", "17")),
 )
 
 HEVC_CANDIDATES = (
-    EncoderProfile("hevc_nvenc", "yuv420p", "nvenc", True, True, ("-preset", "p4", "-rc", "vbr")),
-    EncoderProfile("hevc_qsv", "nv12", "qsv", True, False, ("-preset", "medium")),
-    EncoderProfile("hevc_amf", "nv12", "amf", True, False, ("-quality", "balanced")),
-    EncoderProfile("hevc_videotoolbox", "yuv420p", "videotoolbox", True, False, ()),
-    EncoderProfile("libx265", "yuv420p", "cpu", False, False, ("-preset", "medium")),
+    EncoderProfile(
+        "hevc_nvenc",
+        "yuv420p",
+        "nvenc",
+        True,
+        True,
+        ("-preset", "p5", "-rc", "vbr", "-cq", "20", "-b:v", "0"),
+    ),
+    EncoderProfile(
+        "hevc_qsv", "nv12", "qsv", True, False, ("-preset", "slow", "-global_quality", "20")
+    ),
+    EncoderProfile(
+        "hevc_amf",
+        "nv12",
+        "amf",
+        True,
+        False,
+        ("-quality", "quality", "-rc", "cqp", "-qp_i", "20", "-qp_p", "20"),
+    ),
+    EncoderProfile("hevc_videotoolbox", "yuv420p", "videotoolbox", True, False, ("-q:v", "70")),
+    EncoderProfile("libx265", "yuv420p", "cpu", False, False, ("-preset", "medium", "-crf", "19")),
 )
 
 

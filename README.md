@@ -21,12 +21,12 @@ camera's microSD card so the camera can be driven from a phone browser.
 | --- | --- |
 | **Ingest & File Manager** | Zero-terminal Windows MTP pull & delete through Shell COM namespace (the R105 has no drive letter), native Windows `FolderBrowserDialog` picker, removable microSD drive auto-detection, drag-and-drop upload, 320px FFmpeg thumbnails, batch/single delete, and Explorer reveal. |
 | **Probe** | `ffprobe` structure report with mtime+size caching written to the calibration folder for real-hardware ground truth. |
-| **Encoder** | One-frame real hardware probe across `h264_nvenc / h264_qsv / h264_amf / h264_videotoolbox / libx264` and picks the first that actually encodes. |
+| **Encoder** | One-frame real hardware probe across `h264_nvenc / h264_qsv / h264_amf / h264_videotoolbox / libx264` with high-quality rate control (`-global_quality 18` / `-cq 18` / `-crf 17`) preserving the camera's 16.9 Mbps detail. |
 | **VRAM lock** | Optional TCP JSON-Lines lock on `127.0.0.1:18899`, engaged only when an NVIDIA encoder is selected. Fail-open by design. |
-| **Stitch** | FFmpeg `v360` dual-fisheye to equirectangular, per-eye crop, exposure balance, seam 200% zoom preview. |
+| **Stitch (`v1.2.0`)** | 16-bit LUT `remap` + 14° cosine `maskedmerge` feather blending in planar `gbrp` color space (plus optional per-eye crop / exposure balance & seam 200% zoom preview), eliminating hard ±90° stitch lines. |
 | **Metadata** | Pure Python MP4 Spatial Media V2 (`st3d` + `sv3d`) injection with `stco`/`co64` chunk offset re-computation, plus JPEG `GPano` XMP injection. |
-| **Reframe** | Multi-keyframe smoothstep path interpolation (`yaw / pitch / fov` from live timeline) to `16:9 / 9:16 / 1:1` with guaranteed stereo AAC 48 kHz audio. |
-| **Web Studio (`v1.1.1`)** | Zero-console 3-pane Darkroom NLE FastAPI workspace on `127.0.0.1:18950` with a responsive WebGL ray-casting 360° & **Little Planet** player, NLE transport scrubber, and instant shutdown overlay with safe USB MTP unplug guidance. |
+| **Reframe** | Aspect-true (`h_fov` + `v_fov`) multi-keyframe smoothstep path interpolation to flat `16:9 / 9:16 / 1:1` clips with guaranteed stereo AAC 48 kHz audio (zero portrait stretching). |
+| **Web Studio (`v1.2.0`)** | Zero-console 3-pane Darkroom NLE FastAPI workspace on `127.0.0.1:18950` with a 3-mode viewer (live feathered dual-fisheye 360° + equirectangular 360°/Little Planet + native flat `<video>` player for clipped exports). |
 | **SD web remote** | Zero-dependency OLED-friendly page for the camera microSD card, driven by the camera's OSC interface. |
 
 Companion Android 64-bit mobile app (`GPL-3.0`): [`jcbluenose131/r105-opencompanion-android`](https://github.com/jcbluenose131/r105-opencompanion-android).
@@ -98,7 +98,7 @@ The repository never hard-codes a machine specific path.
 * Windows: `start_studio.bat`
 * macOS / Linux: `./start_studio.sh`
 
-### Portable Windows build (no Python, no install — `v1.1.1`)
+### Portable Windows build (no Python, no install — `v1.2.0`)
 
 `R105-Revive-Studio-Portable-win64.zip` is a self-contained, **zero-console-window** (`console=False` + `CREATE_NO_WINDOW`) desktop package.
 

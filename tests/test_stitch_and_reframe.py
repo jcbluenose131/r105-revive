@@ -7,9 +7,11 @@ import subprocess
 import pytest
 
 from r105_revive.media.calibration import CalibrationProfile, CropRect
+from r105_revive.media.encoder import H264_CANDIDATES
 from r105_revive.media.reframe import (
     ASPECT_SIZES,
     Keyframe,
+    _fov_pair,
     build_reframe_filter,
     ease_in_out,
     interpolate_angle,
@@ -243,3 +245,37 @@ def test_stitch_and_preview_with_exposure_and_crop_executes_ffmpeg(tmp_path):
     st_res = stitch(source, stitched, complex_profile, FFMPEG)
     assert st_res["ok"] is True, st_res["error"]
     assert stitched.exists() and stitched.stat().st_size > 0
+
+
+@pytest.mark.skipif(FFMPEG is None or FFPROBE is None, reason="ffmpeg is not available")
+def test_feathered_stitch_renders_cleanly_and_caches_luts(tmp_path):
+    source = _make_dual_fisheye(tmp_path / "dual_feathered.mp4", with_audio=True)
+    feathered_profile = CalibrationProfile(
+        output_width=640, output_height=320, blend_deg=14.0, stitch_mode="feathered"
+    )
+    out = tmp_path / "stitched_feathered.mp4"
+    res = stitch(source, out, feathered_profile, FFMPEG)
+    assert res["ok"] is True, res["error"]
+    assert "maskedmerge" in res["filter"]
+    lut_dirs = list((tmp_path / ".luts").iterdir())
+    assert len(lut_dirs) == 1
+    assert len(list(lut_dirs[0].glob("*.pgm"))) == 5
+    info = _probe(out)
+    video = [s for s in info["streams"] if s["codec_type"] == "video"][0]
+    assert (video["width"], video["height"]) == (640, 320)
+
+
+def test_reframe_9x16_outputs_both_hfov_and_vfov_without_stretch():
+    filt = build_reframe_filter([Keyframe(fov=90)], aspect="9:16")
+    assert "h_fov=" in filt
+    assert "v_fov=" in filt
+    hfov, vfov = _fov_pair(90, 1080, 1920)
+    assert vfov > hfov
+    assert hfov == pytest.approx(62.6, abs=0.5)
+
+
+def test_h264_candidates_include_quality_flags():
+    by_codec = {p.codec: p for p in H264_CANDIDATES}
+    assert "-global_quality" in by_codec["h264_qsv"].extra_args
+    assert "-cq" in by_codec["h264_nvenc"].extra_args
+    assert "-crf" in by_codec["libx264"].extra_args

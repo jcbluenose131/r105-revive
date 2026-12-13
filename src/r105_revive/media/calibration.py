@@ -23,12 +23,14 @@ class CalibrationProfile(BaseModel):
     """Everything the stitcher and the reframe filter need to know."""
 
     layout: str = "dual_fisheye"
-    ih_fov: float = 192.0
-    iv_fov: float = 192.0
+    ih_fov: float = 194.0
+    iv_fov: float = 194.0
     yaw: float = 0.0
     pitch: float = 0.0
     roll: float = 0.0
     interp: str = "cube"
+    stitch_mode: str = "feathered"
+    blend_deg: float = 14.0
     output_width: int = 2560
     output_height: int = 1280
     left_crop: CropRect | None = None
