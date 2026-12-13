@@ -378,8 +378,8 @@
     var calSave = document.getElementById("btn-calibration-save");
     var readProfileForm = function () {
       return {
-        ih_fov: Number((document.getElementById("cal-ih-fov") || {}).value) || 180,
-        iv_fov: Number((document.getElementById("cal-iv-fov") || {}).value) || 180,
+        ih_fov: Number((document.getElementById("cal-ih-fov") || {}).value) || 192,
+        iv_fov: Number((document.getElementById("cal-iv-fov") || {}).value) || 192,
         yaw: Number((document.getElementById("cal-yaw") || {}).value) || 0,
         pitch: Number((document.getElementById("cal-pitch") || {}).value) || 0,
         roll: Number((document.getElementById("cal-roll") || {}).value) || 0,
