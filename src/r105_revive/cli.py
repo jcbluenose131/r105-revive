@@ -150,6 +150,7 @@ def stitch(
 ):
     """Stitch a dual fisheye recording into an equirectangular 360 video."""
     from .media.calibration import load_profile
+    from .media.metadata import inject_video_360_metadata
     from .media.stitcher import stitch as run_stitch
 
     settings = get_settings()
@@ -171,6 +172,12 @@ def stitch(
     if not result["ok"]:
         console.print("[red]stitch failed:[/red] %s" % result["error"])
         raise typer.Exit(code=1)
+
+    meta = inject_video_360_metadata(out_path, out_path, source_tag="r105-revive")
+    if not meta.ok:
+        console.print("[yellow]spatial metadata injection failed:[/yellow] %s" % meta.details)
+    else:
+        console.print("[green]spatial metadata:[/green] %s" % meta.details)
     console.print("[green]stitched:[/green] %s" % out_path)
     return result
 

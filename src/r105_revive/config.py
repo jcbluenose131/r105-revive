@@ -4,11 +4,16 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+PACKAGE_ROOT = Path(__file__).resolve().parent
+# The .env of the checkout is used even when the CLI is started from another
+# directory; a .env in the current working directory still wins.
+PROJECT_ENV_FILE = PACKAGE_ROOT.parent.parent / ".env"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="R105_",
-        env_file=".env",
+        env_file=(str(PROJECT_ENV_FILE), ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
