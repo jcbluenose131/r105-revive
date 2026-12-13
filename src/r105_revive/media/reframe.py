@@ -20,6 +20,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from ..hooks.vram_lock import OptionalVramLock
+from ..paths import subprocess_kwargs
 from .stitcher import check_free_space, run_ffmpeg
 
 ASPECT_SIZES = {
@@ -159,7 +160,9 @@ def has_audio_stream(path, ffprobe_bin="ffprobe"):
         str(path),
     ]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=30, **subprocess_kwargs()
+        )
     except Exception:
         return False
     return proc.returncode == 0 and bool((proc.stdout or "").strip())

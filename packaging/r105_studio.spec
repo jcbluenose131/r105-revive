@@ -20,6 +20,8 @@ a = Analysis(
         "uvicorn.protocols.http.auto",
         "uvicorn.lifespan.on",
         "r105_revive.web.app",
+        "r105_revive.ingest.mtp_windows",
+        "r105_revive.ingest.folder",
     ],
     hookspath=[],
     hooksconfig={},
@@ -38,7 +40,7 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
-    console=True,
+    console=False,
 )
 coll = COLLECT(
     exe,

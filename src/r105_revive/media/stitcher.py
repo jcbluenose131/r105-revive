@@ -17,6 +17,7 @@ import subprocess
 from pathlib import Path
 
 from ..hooks.vram_lock import OptionalVramLock
+from ..paths import subprocess_kwargs
 
 FREE_SPACE_FACTOR = 2.5
 SEAM_CROP = "crop=iw/4:ih/2:iw*3/8:ih/4,scale=iw*2:ih*2"
@@ -80,7 +81,9 @@ def build_v360_filter(profile):
 def run_ffmpeg(cmd, timeout=3600):
     """Run an FFmpeg command and return (ok, combined output)."""
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=timeout, **subprocess_kwargs()
+        )
     except subprocess.TimeoutExpired:
         return False, "FFMPEG_TIMEOUT after %ss" % timeout
     except Exception as exc:  # pragma: no cover - environment dependent

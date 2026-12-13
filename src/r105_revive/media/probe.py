@@ -8,6 +8,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..paths import subprocess_kwargs
 from .metadata import jpeg_has_gpano
 
 MEDIA_SUFFIXES = {".mp4", ".jpg", ".jpeg"}
@@ -88,7 +89,9 @@ def probe_file(path, ffprobe_bin="ffprobe"):
         str(path),
     ]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=60, **subprocess_kwargs()
+        )
     except Exception as exc:  # pragma: no cover - environment dependent
         report.error = "FFPROBE_FAILED: %s" % exc
         return report
@@ -184,6 +187,7 @@ def _detect_layout(path, streams, has_gpano, ffprobe_bin="ffprobe"):
                     ],
                     capture_output=True,
                     timeout=15,
+                    **subprocess_kwargs(),
                 )
                 buf = proc.stdout
                 if proc.returncode == 0 and len(buf) >= 64 * 32:

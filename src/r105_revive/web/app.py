@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import ctypes
+import hashlib
 import shutil
+import string
+import subprocess
+import sys
+import tempfile
 import threading
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import unquote
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -17,10 +24,10 @@ from ..config import Settings
 from ..media.calibration import CalibrationProfile, load_profile, save_profile
 from ..media.encoder import detect_best_encoder
 from ..media.metadata import inject_photo_gpano_metadata, inject_video_360_metadata
-from ..media.probe import probe_file
+from ..media.probe import MEDIA_SUFFIXES, probe_file
 from ..media.reframe import Keyframe, reframe_video
 from ..media.stitcher import render_preview, stitch
-from ..paths import is_frozen, web_static_dir
+from ..paths import is_frozen, subprocess_kwargs, web_static_dir
 
 settings = Settings()
 settings.ensure_dirs()
@@ -31,6 +38,8 @@ app = FastAPI(title="R105-Revive Studio", version="0.1.0")
 
 JOBS: dict = {}
 JOBS_LOCK = threading.Lock()
+_PROBE_CACHE: dict[tuple[str, int, int], dict] = {}
+_PROBE_CACHE_LOCK = threading.Lock()
 
 _SHUTDOWN_HOOK = None
 
@@ -87,6 +96,24 @@ class ReframeRequest(BaseModel):
 
 class TagPhotoRequest(BaseModel):
     filename: str
+
+
+class FileRefRequest(BaseModel):
+    bucket: str = "raw"
+    filename: str
+
+
+class BatchDeleteRequest(BaseModel):
+    bucket: str
+    filenames: list[str] = Field(default_factory=list)
+
+
+class OpenRootRequest(BaseModel):
+    bucket: str = "raw"
+
+
+class MtpDeleteRequest(BaseModel):
+    names: list[str] = Field(default_factory=list)
 
 
 def _update_job(job_id: str, **fields):
@@ -207,6 +234,140 @@ def ingest_mtp(request: IngestMtpRequest):
     }
 
 
+@app.get("/api/ingest/drives")
+def ingest_drives():
+    drives = []
+    if sys.platform != "win32":
+        return {"drives": drives}
+    get_type = ctypes.windll.kernel32.GetDriveTypeW
+    for letter in string.ascii_uppercase:
+        if letter in ("A", "B", "C"):
+            continue
+        root = Path(f"{letter}:\\")
+        try:
+            if get_type(str(root)) != 2 or not root.exists():  # DRIVE_REMOVABLE == 2
+                continue
+        except OSError:
+            continue
+        dcim = root / "DCIM"
+        scan_root = dcim if dcim.is_dir() else root
+        media_count = 0
+        try:
+            for item in scan_root.rglob("*"):
+                if item.is_file() and item.suffix.lower() in MEDIA_SUFFIXES:
+                    media_count += 1
+                    if media_count >= 500:
+                        break
+        except OSError:
+            pass
+        drives.append(
+            {
+                "letter": letter,
+                "path": str(scan_root),
+                "has_dcim": dcim.is_dir(),
+                "media_count": media_count,
+            }
+        )
+    return {"drives": drives}
+
+
+@app.post("/api/system/pick-folder")
+def pick_folder():
+    if sys.platform != "win32":
+        return {"ok": False, "cancelled": False, "path": "", "error": "WINDOWS_ONLY"}
+    ps_script = "\n".join(
+        [
+            "Add-Type -AssemblyName System.Windows.Forms",
+            "$owner = New-Object System.Windows.Forms.Form",
+            "$owner.TopMost = $true",
+            "$owner.StartPosition = 'Manual'",
+            "$owner.Location = New-Object System.Drawing.Point(-32000, -32000)",
+            "$owner.ShowInTaskbar = $false",
+            "$dlg = New-Object System.Windows.Forms.FolderBrowserDialog",
+            "$dlg.Description = '選擇要匯入的 LG 360 CAM 素材資料夾 (例如 microSD 記憶卡 DCIM)'",
+            "$dlg.ShowNewFolderButton = $false",
+            "$res = $dlg.ShowDialog($owner)",
+            "$owner.Dispose()",
+            "if ($res -eq [System.Windows.Forms.DialogResult]::OK) {",
+            "    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
+            "    Write-Output $dlg.SelectedPath",
+            "}",
+        ]
+    )
+    ps_bin = shutil.which("powershell.exe") or shutil.which("powershell") or "powershell"
+    tmp_dir = Path(tempfile.mkdtemp(prefix="r105_pick_"))
+    script_path = tmp_dir / "pick_folder.ps1"
+    script_path.write_text(ps_script, encoding="utf-8-sig")
+    try:
+        proc = subprocess.run(
+            [ps_bin, "-Sta", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script_path)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+            **subprocess_kwargs(),
+        )
+        chosen = (proc.stdout or "").strip()
+        if chosen:
+            return {"ok": True, "cancelled": False, "path": chosen}
+        return {"ok": False, "cancelled": True, "path": ""}
+    except Exception as exc:
+        return {"ok": False, "cancelled": False, "path": "", "error": str(exc)}
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+@app.get("/api/ingest/mtp/files")
+def list_mtp_files():
+    from ..ingest.mtp_windows import MtpError, list_mtp_items
+
+    try:
+        payload = list_mtp_items()
+    except MtpError as exc:
+        return {"ok": False, "device": None, "items": [], "error": str(exc)}
+    raw_sizes = {}
+    if settings.raw_dir.exists():
+        for p in settings.raw_dir.iterdir():
+            if p.is_file():
+                try:
+                    raw_sizes[p.name.lower()] = p.stat().st_size
+                except OSError:
+                    pass
+    enriched = []
+    for item in payload.get("items") or []:
+        row = dict(item)
+        name_lower = str(row.get("name", "")).lower()
+        size = int(row.get("size") or 0)
+        local_size = raw_sizes.get(name_lower)
+        row["already_pulled"] = bool(local_size is not None and (size <= 0 or local_size == size))
+        enriched.append(row)
+    return {
+        "ok": bool(payload.get("ok")),
+        "device": payload.get("device"),
+        "items": enriched,
+        "error": payload.get("error"),
+    }
+
+
+@app.post("/api/ingest/mtp/delete")
+def delete_mtp_files(request: MtpDeleteRequest):
+    from ..ingest.mtp_windows import MtpError, delete_mtp_items
+
+    try:
+        payload = delete_mtp_items(request.names)
+    except MtpError as exc:
+        return {"ok": False, "device": None, "deleted": 0, "items": [], "error": str(exc)}
+    items = payload.get("items") or []
+    return {
+        "ok": bool(payload.get("ok")),
+        "device": payload.get("device"),
+        "deleted": sum(1 for i in items if i.get("status") == "deleted"),
+        "items": items,
+        "error": payload.get("error"),
+    }
+
+
 @app.post("/api/ingest/folder")
 def ingest_folder(request: IngestFolderRequest):
     from ..ingest.folder import pull_from_folder
@@ -227,29 +388,49 @@ def ingest_folder(request: IngestFolderRequest):
     }
 
 
+def _probe_cached(path: Path) -> dict:
+    try:
+        st = path.stat()
+    except OSError:
+        return {}
+    key = (str(path), int(st.st_mtime_ns), int(st.st_size))
+    with _PROBE_CACHE_LOCK:
+        cached = _PROBE_CACHE.get(key)
+    if cached is not None:
+        return cached
+    report = probe_file(path, ffprobe_bin=settings.ffprobe_bin)
+    payload = report.to_dict()
+    summary = {
+        "duration_sec": payload["duration_sec"],
+        "format_name": payload["format_name"],
+        "detected_layout": payload.get("detected_layout", "unknown"),
+        "has_gpano": payload.get("has_gpano", False),
+        "streams": payload["streams"],
+        "error": payload["error"],
+    }
+    with _PROBE_CACHE_LOCK:
+        if len(_PROBE_CACHE) > 2048:
+            _PROBE_CACHE.clear()
+        _PROBE_CACHE[key] = summary
+    return summary
+
+
 def _bucket_entries(directory: Path):
     entries = []
     if not directory.exists():
         return entries
     for path in sorted(directory.iterdir()):
-        if not path.is_file():
+        if not path.is_file() or path.name.startswith("."):
             continue
+        st = path.stat()
         summary = {
             "name": path.name,
-            "size_mb": round(path.stat().st_size / (1024 ** 2), 3),
+            "size_mb": round(st.st_size / (1024 ** 2), 3),
+            "mtime": int(st.st_mtime),
             "probe": {},
         }
-        if path.suffix.lower() in {".mp4", ".jpg", ".jpeg"}:
-            report = probe_file(path, ffprobe_bin=settings.ffprobe_bin)
-            payload = report.to_dict()
-            summary["probe"] = {
-                "duration_sec": payload["duration_sec"],
-                "format_name": payload["format_name"],
-                "detected_layout": payload.get("detected_layout", "unknown"),
-                "has_gpano": payload.get("has_gpano", False),
-                "streams": payload["streams"],
-                "error": payload["error"],
-            }
+        if path.suffix.lower() in MEDIA_SUFFIXES:
+            summary["probe"] = _probe_cached(path)
         entries.append(summary)
     return entries
 
@@ -415,17 +596,160 @@ def _media_type(path: Path):
     return "application/octet-stream"
 
 
-@app.get("/api/files/{bucket}/{filename}")
-def serve_file(bucket: str, filename: str, request: Request):
+def _resolve_bucket_file(bucket: str, filename: str, must_exist: bool = True) -> Path:
     root = buckets().get(bucket)
     if root is None:
         raise HTTPException(status_code=404, detail="UNKNOWN_BUCKET")
+    if not filename or Path(filename).name != filename or filename.startswith("."):
+        raise HTTPException(status_code=400, detail="INVALID_FILENAME")
     root = root.resolve()
     path = (root / filename).resolve()
     if not path.is_relative_to(root):
         raise HTTPException(status_code=400, detail="PATH_ESCAPE")
-    if not path.is_file():
+    if must_exist and not path.is_file():
         raise HTTPException(status_code=404, detail="FILE_NOT_FOUND")
+    return path
+
+
+def _thumbs_dir() -> Path:
+    d = settings.calibration_dir / ".thumbs"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _remove_cached_thumbs(bucket: str, filename: str) -> None:
+    tdir = settings.calibration_dir / ".thumbs"
+    if not tdir.is_dir():
+        return
+    prefix = hashlib.sha1(f"{bucket}:{filename}".encode("utf-8")).hexdigest()[:16]
+    for p in tdir.glob(f"{prefix}_*.jpg"):
+        p.unlink(missing_ok=True)
+
+
+@app.post("/api/files/upload")
+async def upload_raw_file(
+    request: Request,
+    filename: str = Query(..., description="Original media filename"),
+    bucket: str = Query("raw"),
+):
+    if bucket not in ("raw", "stitched_360"):
+        raise HTTPException(status_code=400, detail="UPLOAD_BUCKET_NOT_ALLOWED")
+    clean_name = Path(unquote(filename)).name
+    if not clean_name or Path(clean_name).suffix.lower() not in MEDIA_SUFFIXES:
+        raise HTTPException(status_code=400, detail="UNSUPPORTED_MEDIA_TYPE")
+    dest = _resolve_bucket_file(bucket, clean_name, must_exist=False)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    data = await request.body()
+    if not data:
+        raise HTTPException(status_code=400, detail="EMPTY_BODY")
+    tmp = dest.with_name(f".upload_{uuid.uuid4().hex[:8]}_{clean_name}")
+    tmp.write_bytes(data)
+    shutil.move(str(tmp), str(dest))
+    _remove_cached_thumbs(bucket, clean_name)
+    return {
+        "ok": True,
+        "bucket": bucket,
+        "name": clean_name,
+        "size_mb": round(dest.stat().st_size / (1024 ** 2), 3),
+    }
+
+
+@app.post("/api/files/delete-batch")
+def delete_files_batch(request: BatchDeleteRequest):
+    if request.bucket not in ("raw", "stitched_360", "reframe", "calibration"):
+        raise HTTPException(status_code=404, detail="UNKNOWN_BUCKET")
+    deleted = []
+    missing = []
+    for name in request.filenames:
+        try:
+            path = _resolve_bucket_file(request.bucket, name, must_exist=True)
+        except HTTPException as exc:
+            if exc.status_code == 404 and exc.detail == "FILE_NOT_FOUND":
+                missing.append(name)
+                continue
+            raise
+        path.unlink()
+        _remove_cached_thumbs(request.bucket, name)
+        deleted.append(name)
+    return {"ok": True, "bucket": request.bucket, "deleted": deleted, "missing": missing}
+
+
+@app.post("/api/files/reveal")
+def reveal_file(request: FileRefRequest):
+    path = _resolve_bucket_file(request.bucket, request.filename, must_exist=True)
+    if sys.platform == "win32":
+        subprocess.Popen(["explorer.exe", f"/select,{path}"], **subprocess_kwargs())
+        return {"ok": True, "path": str(path)}
+    return {"ok": False, "path": str(path), "message": "WINDOWS_ONLY"}
+
+
+@app.post("/api/files/open-root")
+def open_root(request: OpenRootRequest):
+    target = buckets().get(request.bucket) or settings.media_root
+    target.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        subprocess.Popen(["explorer.exe", str(target.resolve())], **subprocess_kwargs())
+        return {"ok": True, "path": str(target.resolve())}
+    return {"ok": False, "path": str(target.resolve()), "message": "WINDOWS_ONLY"}
+
+
+@app.delete("/api/files/{bucket}/{filename}")
+def delete_file(bucket: str, filename: str):
+    path = _resolve_bucket_file(bucket, filename, must_exist=True)
+    path.unlink()
+    _remove_cached_thumbs(bucket, filename)
+    return {"ok": True, "bucket": bucket, "deleted": filename}
+
+
+@app.get("/api/files/thumb/{bucket}/{filename}")
+def serve_thumbnail(bucket: str, filename: str):
+    path = _resolve_bucket_file(bucket, filename, must_exist=True)
+    if path.suffix.lower() not in MEDIA_SUFFIXES:
+        raise HTTPException(status_code=404, detail="NO_THUMB_FOR_TYPE")
+    st = path.stat()
+    key_prefix = hashlib.sha1(f"{bucket}:{filename}".encode("utf-8")).hexdigest()[:16]
+    thumb_path = _thumbs_dir() / f"{key_prefix}_{int(st.st_mtime_ns)}_{int(st.st_size)}.jpg"
+    if not thumb_path.is_file():
+        if not _tool_ok(settings.ffmpeg_bin):
+            raise HTTPException(status_code=404, detail="FFMPEG_MISSING")
+        tmp_thumb = thumb_path.with_name(f".tmp_{uuid.uuid4().hex[:8]}.jpg")
+        cmd = [settings.ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error"]
+        if path.suffix.lower() == ".mp4":
+            cmd += ["-ss", "0.5"]
+        cmd += [
+            "-i",
+            str(path),
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=320:-2",
+            "-q:v",
+            "5",
+            str(tmp_thumb),
+        ]
+        try:
+            proc = subprocess.run(
+                cmd, capture_output=True, text=True, timeout=20, **subprocess_kwargs()
+            )
+            if proc.returncode != 0 or not tmp_thumb.is_file() or tmp_thumb.stat().st_size == 0:
+                tmp_thumb.unlink(missing_ok=True)
+                raise HTTPException(status_code=404, detail="THUMB_RENDER_FAILED")
+            shutil.move(str(tmp_thumb), str(thumb_path))
+        except HTTPException:
+            raise
+        except Exception as exc:
+            tmp_thumb.unlink(missing_ok=True)
+            raise HTTPException(status_code=404, detail=f"THUMB_ERROR: {exc}") from exc
+    return FileResponse(
+        thumb_path,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@app.get("/api/files/{bucket}/{filename}")
+def serve_file(bucket: str, filename: str, request: Request):
+    path = _resolve_bucket_file(bucket, filename, must_exist=True)
 
     size = path.stat().st_size
     media_type = _media_type(path)

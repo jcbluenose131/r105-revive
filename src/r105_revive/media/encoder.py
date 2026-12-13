@@ -10,6 +10,8 @@ from __future__ import annotations
 import subprocess
 from dataclasses import dataclass
 
+from ..paths import subprocess_kwargs
+
 
 @dataclass(frozen=True)
 class EncoderProfile:
@@ -70,7 +72,7 @@ def probe_encoder(ffmpeg_bin, profile):
         "-",
     ]
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=15, **subprocess_kwargs())
         return res.returncode == 0
     except Exception:
         return False

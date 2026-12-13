@@ -1,8 +1,16 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
 import sys
 from pathlib import Path
+
+
+def subprocess_kwargs() -> dict:
+    """Return platform-specific subprocess kwargs that suppress console windows on Windows."""
+    if sys.platform == "win32" and hasattr(subprocess, "CREATE_NO_WINDOW"):
+        return {"creationflags": subprocess.CREATE_NO_WINDOW}
+    return {}
 
 
 def is_frozen() -> bool:

@@ -20,11 +20,14 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from ..paths import subprocess_kwargs
+
 PS_SCRIPT = r"""param(
-    [Parameter(Mandatory=$true)][ValidateSet("list", "pull")][string]$Mode,
+    [Parameter(Mandatory=$true)][ValidateSet("list", "pull", "delete")][string]$Mode,
     [string]$DeviceHint = "360 CAM",
     [string]$DestDir = "",
-    [int]$Overwrite = 0
+    [int]$Overwrite = 0,
+    [string]$NamesJson = "[]"
 )
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -95,6 +98,29 @@ if ($Mode -eq "list") {
     exit 0
 }
 
+if ($Mode -eq "delete") {
+    $targetsRaw = ConvertFrom-Json -InputObject $NamesJson
+    $cmp = [System.StringComparer]::OrdinalIgnoreCase
+    $targetSet = New-Object 'System.Collections.Generic.HashSet[string]' $cmp
+    foreach ($t in @($targetsRaw)) {
+        if ($t) { [void]$targetSet.Add([string]$t) }
+    }
+    $delResults = New-Object System.Collections.ArrayList
+    foreach ($entry in $found) {
+        if ($targetSet.Contains($entry.name) -or $targetSet.Contains($entry.rel_path)) {
+            try {
+                $entry.shell_item.InvokeVerb("delete")
+                [void]$delResults.Add(@{ name = $entry.name; status = "deleted" })
+            } catch {
+                $errMsg = $_.Exception.Message
+                [void]$delResults.Add(@{ name = $entry.name; status = "error"; error = $errMsg })
+            }
+        }
+    }
+    @{ ok = $true; device = $cam.Name; items = @($delResults) } | ConvertTo-Json -Depth 5 -Compress
+    exit 0
+}
+
 New-Item -ItemType Directory -Force -Path $DestDir | Out-Null
 $destNs = $shell.Namespace((Resolve-Path $DestDir).Path)
 $results = New-Object System.Collections.ArrayList
@@ -161,12 +187,13 @@ def _powershell_exe() -> str:
     return shutil.which("powershell.exe") or shutil.which("powershell") or "powershell"
 
 
-def _run_script(mode, dest_dir=None, overwrite=False, device_hint="360 CAM"):
+def _run_script(mode, dest_dir=None, overwrite=False, device_hint="360 CAM", names=None):
     tmp_dir = Path(tempfile.mkdtemp(prefix="r105_mtp_"))
     script_path = tmp_dir / "mtp_pull.ps1"
     script_path.write_text(PS_SCRIPT, encoding="utf-8")
     cmd = [
         _powershell_exe(),
+        "-Sta",
         "-NoProfile",
         "-ExecutionPolicy",
         "Bypass",
@@ -181,6 +208,8 @@ def _run_script(mode, dest_dir=None, overwrite=False, device_hint="360 CAM"):
         cmd += ["-DestDir", str(dest_dir)]
     if overwrite:
         cmd += ["-Overwrite", "1"]
+    if names is not None:
+        cmd += ["-NamesJson", json.dumps(list(names), ensure_ascii=False)]
     try:
         proc = subprocess.run(
             cmd,
@@ -189,6 +218,7 @@ def _run_script(mode, dest_dir=None, overwrite=False, device_hint="360 CAM"):
             encoding="utf-8",
             errors="replace",
             timeout=900,
+            **subprocess_kwargs(),
         )
     except subprocess.TimeoutExpired as exc:  # pragma: no cover - environment dependent
         raise MtpError("PowerShell MTP call timed out: %s" % exc) from exc
@@ -217,3 +247,11 @@ def pull_from_mtp(dest_dir, overwrite=False, device_hint="360 CAM"):
     dest_dir = Path(dest_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
     return _run_script("pull", dest_dir=dest_dir, overwrite=overwrite, device_hint=device_hint)
+
+
+def delete_mtp_items(names, device_hint="360 CAM"):
+    """Delete specified media items from the connected 360 CAM via Shell COM."""
+    cleaned = [str(n) for n in (names or []) if str(n).strip()]
+    if not cleaned:
+        return {"ok": True, "device": None, "items": []}
+    return _run_script("delete", device_hint=device_hint, names=cleaned)

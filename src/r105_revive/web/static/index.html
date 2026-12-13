@@ -9,86 +9,272 @@
 </head>
 <body>
 <header class="bar">
-  <h1>R105-Revive <span>Studio</span></h1>
+  <div class="brand">
+    <span class="brand-dot" aria-hidden="true"></span>
+    <h1>R105-Revive <span>Studio</span></h1>
+    <span class="ver-badge">v1.1</span>
+  </div>
+  <div class="bar-center">
+    <div class="pill" id="pill-encoder">編碼器偵測中…</div>
+    <button type="button" class="pill pill-btn" id="pill-mtp" title="開啟相機內存檔案管理">相機 MTP：偵測中…</button>
+    <div class="sys" id="sys-line">載入系統資訊…</div>
+  </div>
   <div class="bar-right">
-    <div class="sys" id="sys-line">載入中…</div>
-    <button type="button" class="btn-inline" id="btn-shutdown">關閉工作台</button>
+    <button type="button" class="btn-inline" id="btn-open-media-root" title="在 Windows Explorer 開啟媒體庫資料夾">開啟媒體庫</button>
+    <button type="button" class="btn-inline btn-danger-ghost" id="btn-shutdown">關閉工作台</button>
   </div>
 </header>
+
 <div class="banner" id="ffmpeg-banner" hidden>
   找不到 FFmpeg：請把 <code>ffmpeg.exe</code> 與 <code>ffprobe.exe</code> 放進可攜資料夾的
   <code>ffmpeg/</code> 子資料夾，或加入系統 PATH 後重新啟動工作台。
 </div>
 
-<main>
-  <section class="viewer">
-    <canvas id="viewer" width="960" height="540"></canvas>
-    <div class="viewer-empty" id="viewer-empty">選擇右側素材後於此預覽 360° 畫面</div>
-    <div class="hud">
-      <span id="hud-yaw">yaw 0°</span>
-      <span id="hud-pitch">pitch 0°</span>
-      <span id="hud-fov">fov 90°</span>
-    </div>
-    <video id="src-video" playsinline muted crossorigin="anonymous"></video>
-  </section>
-
-  <aside class="side">
-    <div class="card">
-      <h2>系統</h2>
-      <dl id="system-card"><dt>編碼器</dt><dd>-</dd></dl>
-    </div>
-
-    <div class="card">
-      <h2>匯入</h2>
-      <button type="button" class="btn" id="btn-mtp">從相機拉檔</button>
-      <button type="button" class="btn" id="btn-folder">匯入資料夾</button>
-      <p class="hint" id="ingest-hint">-</p>
-    </div>
-
-    <div class="card">
-      <h2>校準</h2>
-      <div class="grid2">
-        <label>IH_FOV<input type="number" id="cal-ih-fov" value="192" step="1" min="170" max="220"></label>
-        <label>IV_FOV<input type="number" id="cal-iv-fov" value="192" step="1" min="170" max="220"></label>
-        <label>YAW<input type="number" id="cal-yaw" value="0" step="1"></label>
-        <label>PITCH<input type="number" id="cal-pitch" value="0" step="1"></label>
-        <label>ROLL<input type="number" id="cal-roll" value="0" step="1"></label>
-        <label>曝光平衡<input type="number" id="cal-exposure" value="0" step="0.02" min="-0.4" max="0.4"></label>
+<main class="workspace">
+  <!-- Left Pane: Media & Ingest Manager -->
+  <aside class="pane pane-left">
+    <section class="pane-block ingest-block">
+      <div class="block-head">
+        <h2>素材匯入</h2>
+        <button type="button" class="link-btn" id="btn-refresh-files">重新整理</button>
       </div>
-      <button type="button" class="btn" id="btn-calibration-preview">預覽接縫 (200% 放大)</button>
-      <button type="button" class="btn" id="btn-calibration-save">儲存校準</button>
-      <div class="preview-pair" id="preview-pair" hidden>
-        <img id="img-preview" alt="360 縫合預覽">
-        <img id="img-seam-zoom" alt="接縫 200% 放大">
+      <div class="ingest-actions">
+        <button type="button" class="btn btn-primary" id="btn-mtp">
+          <span class="ico">📷</span><span>從相機拉檔</span>
+        </button>
+        <button type="button" class="btn" id="btn-folder">
+          <span class="ico">📁</span><span>匯入資料夾…</span>
+        </button>
       </div>
-    </div>
+      <div class="ingest-subactions">
+        <button type="button" class="btn btn-sm" id="btn-mtp-manager">管理相機內存 (查看/刪除原檔)</button>
+      </div>
+      <div class="sd-drives" id="sd-drives" hidden></div>
+      <div class="dropzone" id="dropzone" tabindex="0">
+        <input type="file" id="file-upload-input" multiple accept=".mp4,.jpg,.jpeg" hidden>
+        <div class="dropzone-text">拖曳 <code>.mp4</code> / <code>.jpg</code> 到此，或 <u>瀏覽本機檔案</u></div>
+      </div>
+      <p class="hint" id="ingest-hint">相機短按電源 1 秒開機即可 USB MTP 連線，或直接挑選記憶卡資料夾。</p>
+    </section>
 
-    <div class="card">
-      <h2>素材</h2>
-      <div class="tabs">
-        <button type="button" class="tab active" data-bucket="raw">raw</button>
-        <button type="button" class="tab" data-bucket="stitched_360">stitched</button>
-        <button type="button" class="tab" data-bucket="reframe">reframe</button>
+    <section class="pane-block library-block">
+      <div class="block-head">
+        <h2>媒體素材庫</h2>
+        <button type="button" class="link-btn" id="btn-open-root">開啟資料夾</button>
+      </div>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" data-bucket="raw">Raw 原檔</button>
+        <button type="button" class="tab" data-bucket="stitched_360">Stitched 360</button>
+        <button type="button" class="tab" data-bucket="reframe">Reframe</button>
+      </div>
+      <div class="lib-toolbar">
+        <input type="search" id="file-search" placeholder="搜尋檔名…">
+        <label class="chk-inline" title="顯示批次選取">
+          <input type="checkbox" id="chk-select-all"><span>全選</span>
+        </label>
+        <button type="button" class="btn-mini btn-danger" id="btn-batch-delete" hidden>刪除 (0)</button>
       </div>
       <ul class="files" id="file-list"></ul>
+    </section>
+  </aside>
+
+  <!-- Center Pane: 360 WebGL Viewport + NLE Transport -->
+  <section class="pane pane-center">
+    <div class="viewport-stage" id="viewport-stage">
+      <canvas id="viewer" width="1280" height="720"></canvas>
+      <div class="viewer-empty" id="viewer-empty">
+        <div class="empty-orbit" aria-hidden="true">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+            <circle cx="12" cy="12" r="9" opacity="0.5"/>
+            <ellipse cx="12" cy="12" rx="9" ry="3.8"/>
+            <ellipse cx="12" cy="12" rx="3.8" ry="9" opacity="0.55"/>
+          </svg>
+        </div>
+        <div class="empty-title" id="viewer-empty-title">點選左側素材即可即時互動 360° 預覽</div>
+        <div class="empty-sub">左鍵拖曳環視 · 滾輪縮放視角 · 支援小行星透視與 Keyframe 運鏡</div>
+      </div>
+
+      <div class="hud-top">
+        <div class="mode-switch">
+          <button type="button" class="seg-btn active" id="btn-mode-360" data-proj="rectilinear">360° 球面</button>
+          <button type="button" class="seg-btn" id="btn-mode-planet" data-proj="planet">小行星透視</button>
+          <button type="button" class="seg-btn" id="btn-reset-view" title="重設視角與視野">重設視角</button>
+        </div>
+        <div class="hud" id="viewer-hud">
+          <span class="hud-file" id="hud-file">未選擇</span>
+          <span id="hud-yaw">yaw 0°</span>
+          <span id="hud-pitch">pitch 0°</span>
+          <span id="hud-fov">fov 90°</span>
+        </div>
+      </div>
+      <video id="src-video" playsinline muted crossorigin="anonymous"></video>
     </div>
 
-    <div class="card">
-      <h2>作業</h2>
-      <label>Reframe 比例
-        <select id="reframe-aspect">
-          <option value="9:16">9:16 (Reels / Shorts)</option>
-          <option value="16:9">16:9 (YouTube)</option>
-          <option value="1:1">1:1 (Square)</option>
-        </select>
-      </label>
-      <button type="button" class="btn" id="btn-stitch">縫合 360 (含 Spatial V2)</button>
-      <button type="button" class="btn" id="btn-tag-photo">照片補寫 GPano (三星相簿)</button>
-      <button type="button" class="btn" id="btn-reframe">依當前視角 Reframe 匯出</button>
-      <p class="hint" id="job-hint">-</p>
+    <div class="transport" id="transport-bar">
+      <button type="button" class="tr-btn" id="btn-play-pause" disabled title="播放 / 暫停">▶</button>
+      <span class="tr-time" id="tr-current">00:00</span>
+      <input type="range" id="tr-seek" min="0" max="100" step="0.05" value="0" disabled aria-label="時間軸">
+      <span class="tr-time" id="tr-duration">00:00</span>
+      <button type="button" class="tr-btn" id="btn-mute" disabled title="靜音 / 開啟音訊">🔇</button>
+      <button type="button" class="tr-btn tr-btn-wide" id="btn-capture-kf" disabled title="以目前時間軸與視角新增 Reframe 關鍵影格">＋ 關鍵影格</button>
+    </div>
+  </section>
+
+  <!-- Right Pane: Tabbed Inspector & Action Dock -->
+  <aside class="pane pane-right">
+    <div class="inspector-tabs">
+      <button type="button" class="ins-tab active" data-ins="actions">輸出與運鏡</button>
+      <button type="button" class="ins-tab" data-ins="calibration">雙魚眼校準</button>
+      <button type="button" class="ins-tab" data-ins="system">系統健康</button>
+    </div>
+
+    <div class="inspector-body">
+      <!-- Tab 1: Stitch & Reframe Actions -->
+      <div class="ins-panel" data-ins-panel="actions">
+        <div class="card selected-card">
+          <h2>目前選取素材</h2>
+          <div class="sel-meta" id="selected-summary">尚未選取任何檔案</div>
+          <div class="sel-actions" id="selected-actions" hidden>
+            <button type="button" class="btn btn-sm" id="btn-reveal-selected">在 Explorer 顯示</button>
+            <button type="button" class="btn btn-sm btn-danger" id="btn-delete-selected">刪除此檔</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>360° 全景縫合與空間標籤</h2>
+          <label>音訊軌處理模式
+            <select id="stitch-audio-mode">
+              <option value="copy">保留原音軌 (含 5.1 / AAC Passthrough)</option>
+              <option value="aac">轉為立體聲 AAC 48kHz</option>
+              <option value="none">移除音訊</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-accent" id="btn-stitch">縫合 360° 影片 (含 Spatial V2)</button>
+          <button type="button" class="btn" id="btn-tag-photo">照片補寫 GPano (三星相簿 / Google 相簿)</button>
+        </div>
+
+        <div class="card">
+          <h2>平面運鏡 Reframe 剪輯</h2>
+          <label>輸出長寬比
+            <select id="reframe-aspect">
+              <option value="9:16">9:16 (Reels / Shorts / TikTok)</option>
+              <option value="16:9">16:9 (YouTube 1080p)</option>
+              <option value="1:1">1:1 (IG 正方形)</option>
+            </select>
+          </label>
+          <div class="kf-head">
+            <span>關鍵影格序列 (<strong id="kf-count">0</strong>)</span>
+            <button type="button" class="link-btn" id="btn-clear-kf">清空</button>
+          </div>
+          <ul class="kf-list" id="kf-list">
+            <li class="kf-empty">未設定關鍵影格：匯出時將鎖定目前 360° 視角</li>
+          </ul>
+          <button type="button" class="btn btn-accent" id="btn-reframe">依當前視角 / 關鍵影格 Reframe 匯出</button>
+        </div>
+      </div>
+
+      <!-- Tab 2: Dual Fisheye Calibration -->
+      <div class="ins-panel" data-ins-panel="calibration" hidden>
+        <div class="card">
+          <h2>LG-R105 雙魚眼鏡頭校準</h2>
+          <div class="grid2">
+            <label>IH_FOV<input type="number" id="cal-ih-fov" value="192" step="1" min="170" max="220"></label>
+            <label>IV_FOV<input type="number" id="cal-iv-fov" value="192" step="1" min="170" max="220"></label>
+            <label>YAW<input type="number" id="cal-yaw" value="0" step="1"></label>
+            <label>PITCH<input type="number" id="cal-pitch" value="0" step="1"></label>
+            <label>ROLL<input type="number" id="cal-roll" value="0" step="1"></label>
+            <label>曝光平衡<input type="number" id="cal-exposure" value="0" step="0.02" min="-0.4" max="0.4"></label>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn" id="btn-calibration-preview">渲染接縫預覽 (200%)</button>
+            <button type="button" class="btn btn-accent" id="btn-calibration-save">儲存校準參數</button>
+          </div>
+          <div class="preview-pair" id="preview-pair" hidden>
+            <figure>
+              <img id="img-preview" alt="360 縫合預覽">
+              <figcaption>全景球面展開</figcaption>
+            </figure>
+            <figure>
+              <img id="img-seam-zoom" alt="接縫 200% 放大">
+              <figcaption>中央接縫 200% 放大</figcaption>
+            </figure>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: System & Health -->
+      <div class="ins-panel" data-ins-panel="system" hidden>
+        <div class="card">
+          <h2>本機運算與儲存資訊</h2>
+          <dl id="system-card"><dt>編碼器</dt><dd>-</dd></dl>
+        </div>
+      </div>
+    </div>
+
+    <div class="job-status-dock">
+      <div class="job-dot" id="job-dot"></div>
+      <p class="hint" id="job-hint">就緒：請選取 Raw 或 Stitched 素材開始作業</p>
     </div>
   </aside>
 </main>
+
+<!-- Modal: MTP Camera File Manager -->
+<div class="modal-backdrop" id="mtp-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mtp-modal-title">
+    <div class="modal-head">
+      <div>
+        <h3 id="mtp-modal-title">相機內存檔案管理 (MTP)</h3>
+        <p class="modal-sub" id="mtp-modal-sub">讀取連線中的 LG 360 CAM…</p>
+      </div>
+      <button type="button" class="icon-close" id="btn-mtp-close" aria-label="關閉">✕</button>
+    </div>
+    <div class="modal-toolbar">
+      <button type="button" class="btn btn-sm" id="btn-mtp-refresh">重新掃描相機</button>
+      <button type="button" class="btn btn-sm" id="btn-mtp-select-pulled">全選「已在電腦」</button>
+      <button type="button" class="btn btn-sm" id="btn-mtp-clear-sel">取消選取</button>
+    </div>
+    <div class="modal-body">
+      <table class="mtp-table">
+        <thead>
+          <tr>
+            <th><input type="checkbox" id="mtp-check-all"></th>
+            <th>檔名</th>
+            <th>大小</th>
+            <th>拍攝時間</th>
+            <th>電腦狀態</th>
+          </tr>
+        </thead>
+        <tbody id="mtp-file-rows"></tbody>
+      </table>
+    </div>
+    <div class="modal-foot">
+      <span class="modal-status" id="mtp-modal-status"></span>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-sm" id="btn-mtp-pull-all">一鍵同步未拉檔</button>
+        <button type="button" class="btn btn-sm btn-danger" id="btn-mtp-delete-sel" disabled>從相機永久刪除選取</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Styled Confirm Dialog -->
+<div class="modal-backdrop" id="confirm-modal" hidden>
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-head">
+      <h3 id="confirm-title">確認刪除</h3>
+    </div>
+    <div class="modal-body">
+      <p id="confirm-message"></p>
+    </div>
+    <div class="modal-foot">
+      <span></span>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-sm" id="btn-confirm-cancel">取消</button>
+        <button type="button" class="btn btn-sm btn-danger" id="btn-confirm-ok">確認刪除</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script src="/static/studio.js"></script>
 </body>

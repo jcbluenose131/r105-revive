@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from ..paths import subprocess_kwargs
+
 CONTAINER_BOXES = {b"moov", b"trak", b"mdia", b"minf", b"stbl", b"udta"}
 SAMPLE_ENTRY_TYPES = {b"avc1", b"avc3", b"hvc1", b"hev1", b"mp4v", b"vp09", b"av01"}
 XMP_NAMESPACE = b"http://ns.adobe.com/xap/1.0/\x00"
@@ -216,7 +218,7 @@ def verify_video_360_metadata(mp4_path, ffprobe_bin="ffprobe"):
         str(mp4_path),
     ]
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=20, **subprocess_kwargs())
     except Exception:
         return False
     if res.returncode != 0:
