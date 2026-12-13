@@ -2,12 +2,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from .paths import app_dir, is_frozen, resolve_tool_bin
 
 PACKAGE_ROOT = Path(__file__).resolve().parent
 # The .env of the checkout is used even when the CLI is started from another
-# directory; a .env in the current working directory still wins.
-PROJECT_ENV_FILE = PACKAGE_ROOT.parent.parent / ".env"
+# directory; a .env in the current working directory still wins. In the frozen
+# portable build the .env sits next to the executable instead.
+PROJECT_ENV_FILE = (
+    app_dir() / ".env" if is_frozen() else PACKAGE_ROOT.parent.parent / ".env"
+)
 
 
 class Settings(BaseSettings):
@@ -21,8 +27,8 @@ class Settings(BaseSettings):
     media_root: Path = Path.home() / "R105_Media"
     host: str = "127.0.0.1"
     port: int = 18950
-    ffmpeg_bin: str = "ffmpeg"
-    ffprobe_bin: str = "ffprobe"
+    ffmpeg_bin: str = Field(default_factory=lambda: resolve_tool_bin("ffmpeg"))
+    ffprobe_bin: str = Field(default_factory=lambda: resolve_tool_bin("ffprobe"))
     vram_lock_addr: str | None = None
     gpu_device: str = "gpu0"
     encoder_override: str | None = None

@@ -11,6 +11,8 @@ camera's microSD card so the camera can be driven from a phone browser.
 
 > MIT licensed. Every algorithm in this repository is original work.
 
+![Web Studio console](docs/studio_demo.png)
+
 ---
 
 ## Features
@@ -83,8 +85,9 @@ The repository never hard-codes a machine specific path.
 .venv/Scripts/r105 pull --source mtp      # pull straight off the camera
 .venv/Scripts/r105 pull --source folder --path ~/Footage
 .venv/Scripts/r105 probe ~/R105_Media/raw --json
-.venv/Scripts/r105 stitch 20250831_111422.mp4 --audio-mode copy
-.venv/Scripts/r105 reframe 20250831_111422_360.mp4 --aspect 9:16
+.venv/Scripts/r105 stitch sample_dual_fisheye.mp4 --audio-mode copy
+.venv/Scripts/r105 reframe sample_dual_fisheye_360.mp4 --aspect 9:16
+.venv/Scripts/r105 tag-photo sample_photo.jpg     # inject GPano XMP into a 360 still
 .venv/Scripts/r105 studio                 # open http://127.0.0.1:18950
 ```
 
@@ -92,6 +95,31 @@ The repository never hard-codes a machine specific path.
 
 * Windows: `start_studio.bat`
 * macOS / Linux: `./start_studio.sh`
+
+### Portable Windows build (no Python, no install)
+
+`R105-Revive-Studio-Portable-win64.zip` is a self-contained desktop package.
+
+1. Unzip it anywhere.
+2. Double click `R105-Revive-Studio.exe`: the console prints the URL and the
+   browser opens the Web Studio on the first free port.
+3. Stop it with the **關閉工作台** (Shutdown) button in the top bar, or with Ctrl+C.
+
+When the package ships an `ffmpeg/` sub folder it runs out of the box. When it
+does not, drop `ffmpeg.exe` and `ffprobe.exe` into `ffmpeg/` next to the
+executable (or add them to the system `PATH`) and start it again. The Web
+Studio shows a clear banner while FFmpeg is missing.
+
+Rebuild the package with:
+
+```bash
+.venv/Scripts/python -m pip install -e ".[dev]"
+powershell -File packaging/build_portable.ps1
+```
+
+![Web Studio console](docs/studio_demo.png)
+
+![SD card web remote](docs/remote_demo.png)
 
 ### Deploy the SD web remote
 
@@ -107,7 +135,8 @@ The remote page is fully offline: no CDN, no web font, no analytics.
 
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
-| `/api/system` | GET | Encoder, ffmpeg health, media root, free space, MTP devices |
+| `/api/system` | GET | Encoder, ffmpeg health, media root, free space, MTP devices, portable mode |
+| `/api/system/shutdown` | POST | Stop the portable launcher cleanly |
 | `/api/ingest/mtp` | POST | Pull from the connected camera |
 | `/api/ingest/folder` | POST | Import a folder |
 | `/api/media` | GET | List raw, stitched and reframe assets |

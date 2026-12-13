@@ -34,6 +34,23 @@ html, body {
 .bar h1 { font-size: 17px; margin: 0; font-weight: 700; letter-spacing: .3px; }
 .bar h1 span { color: var(--accent); }
 .sys { font-size: 12px; color: var(--dim); }
+.bar-right { display: flex; align-items: center; gap: 12px; }
+
+.btn-inline {
+  padding: 6px 12px;
+  background: #1b222a; border: 1px solid var(--line); border-radius: 8px;
+  color: var(--dim); font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.btn-inline:hover { border-color: var(--warn); color: var(--warn); }
+.btn-inline:disabled { opacity: .45; cursor: not-allowed; }
+
+.banner {
+  margin: 12px 20px 0; padding: 10px 14px;
+  border: 1px solid var(--warn); border-radius: 8px;
+  background: #1a1408; color: var(--warn); font-size: 12px; line-height: 1.6;
+}
+.banner[hidden] { display: none; }
+.banner code { color: var(--fg); }
 
 main {
   display: grid;

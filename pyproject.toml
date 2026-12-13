@@ -24,10 +24,12 @@ dev = [
     "pytest>=8.2.0",
     "ruff>=0.6.0",
     "playwright>=1.46.0",
+    "pyinstaller>=6.10.0",
 ]
 
 [project.scripts]
 r105 = "r105_revive.cli:app"
+r105-studio-launcher = "r105_revive.launcher:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/r105_revive"]

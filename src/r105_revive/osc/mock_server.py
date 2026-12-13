@@ -50,8 +50,8 @@ class MockCameraState:
         self.options = {}
         self.shots = []
         self.files = [
-            {"name": "20250831_111422.jpg", "size": 2972597, "type": "image"},
-            {"name": "20250831_112001.mp4", "size": 148237184, "type": "video"},
+            {"name": "sample_photo.jpg", "size": 2972597, "type": "image"},
+            {"name": "sample_dual_fisheye.mp4", "size": 148237184, "type": "video"},
         ]
         self.fingerprint = "mock-fingerprint-0001"
         self.started_at = 0.0

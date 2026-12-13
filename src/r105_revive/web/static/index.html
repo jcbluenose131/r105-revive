@@ -10,8 +10,15 @@
 <body>
 <header class="bar">
   <h1>R105-Revive <span>Studio</span></h1>
-  <div class="sys" id="sys-line">載入中…</div>
+  <div class="bar-right">
+    <div class="sys" id="sys-line">載入中…</div>
+    <button type="button" class="btn-inline" id="btn-shutdown">關閉工作台</button>
+  </div>
 </header>
+<div class="banner" id="ffmpeg-banner" hidden>
+  找不到 FFmpeg：請把 <code>ffmpeg.exe</code> 與 <code>ffprobe.exe</code> 放進可攜資料夾的
+  <code>ffmpeg/</code> 子資料夾，或加入系統 PATH 後重新啟動工作台。
+</div>
 
 <main>
   <section class="viewer">

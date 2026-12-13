@@ -12,8 +12,12 @@ def test_defaults_are_portable():
     assert settings.media_root == Path.home() / "R105_Media"
     assert settings.host == "127.0.0.1"
     assert settings.port == 18950
-    assert settings.ffmpeg_bin == "ffmpeg"
-    assert settings.ffprobe_bin == "ffprobe"
+    # The binaries are resolved through paths.resolve_tool_bin(): either the
+    # bare tool name (nothing found) or an absolute path that really exists.
+    assert Path(settings.ffmpeg_bin).name.lower() in {"ffmpeg", "ffmpeg.exe"}
+    assert Path(settings.ffprobe_bin).name.lower() in {"ffprobe", "ffprobe.exe"}
+    assert settings.ffmpeg_bin == "ffmpeg" or Path(settings.ffmpeg_bin).is_file()
+    assert settings.ffprobe_bin == "ffprobe" or Path(settings.ffprobe_bin).is_file()
 
 
 def test_environment_variables_override(monkeypatch):

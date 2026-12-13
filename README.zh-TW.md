@@ -10,6 +10,8 @@ microSD 卡上，讓你可以用手機瀏覽器直接操控相機。
 
 > MIT 授權。本儲存庫所有演算法皆為原創實作。
 
+![Web Studio 主控台](docs/studio_demo.png)
+
 ---
 
 ## 核心能力
@@ -81,8 +83,9 @@ cp .env.example .env
 .venv/Scripts/r105 pull --source mtp      # 直接從相機拉檔
 .venv/Scripts/r105 pull --source folder --path ~/Footage
 .venv/Scripts/r105 probe ~/R105_Media/raw --json
-.venv/Scripts/r105 stitch 20250831_111422.mp4 --audio-mode copy
-.venv/Scripts/r105 reframe 20250831_111422_360.mp4 --aspect 9:16
+.venv/Scripts/r105 stitch sample_dual_fisheye.mp4 --audio-mode copy
+.venv/Scripts/r105 reframe sample_dual_fisheye_360.mp4 --aspect 9:16
+.venv/Scripts/r105 tag-photo sample_photo.jpg     # 為 360 照片補寫 GPano XMP
 .venv/Scripts/r105 studio                 # 開啟 http://127.0.0.1:18950
 ```
 
@@ -90,6 +93,30 @@ cp .env.example .env
 
 * Windows：`start_studio.bat`
 * macOS / Linux：`./start_studio.sh`
+
+### Windows 可攜版（免裝 Python、免安裝）
+
+`R105-Revive-Studio-Portable-win64.zip` 是自帶所有相依的桌面軟體包。
+
+1. 解壓縮到任意位置。
+2. 雙擊 `R105-Revive-Studio.exe`：主控台會印出網址，瀏覽器會自動開啟 Web Studio
+   （自動挑選第一個空埠）。
+3. 用頂部列的「關閉工作台」按鈕或 Ctrl+C 即可乾淨關閉。
+
+可攜包若含 `ffmpeg/` 子資料夾即為開箱即用；若未附帶，請把 `ffmpeg.exe` 與
+`ffprobe.exe` 放進執行檔旁的 `ffmpeg/` 資料夾（或加入系統 `PATH`）後重新啟動。
+缺少 FFmpeg 時 Web Studio 會顯示清楚的提示橫幅。
+
+重新建置可攜包：
+
+```bash
+.venv/Scripts/python -m pip install -e ".[dev]"
+powershell -File packaging/build_portable.ps1
+```
+
+![Web Studio 主控台](docs/studio_demo.png)
+
+![SD 卡網頁遙控器](docs/remote_demo.png)
 
 ### 部署 SD 卡網頁遙控器
 
@@ -105,7 +132,8 @@ cp .env.example .env
 
 | 端點 | Method | 用途 |
 | --- | --- | --- |
-| `/api/system` | GET | 編碼器、ffmpeg 健康度、媒體根目錄、可用空間、MTP 裝置 |
+| `/api/system` | GET | 編碼器、ffmpeg 健康度、媒體根目錄、可用空間、MTP 裝置、可攜模式 |
+| `/api/system/shutdown` | POST | 讓可攜版啟動器乾淨關閉 |
 | `/api/ingest/mtp` | POST | 從已連線相機拉檔 |
 | `/api/ingest/folder` | POST | 匯入資料夾 |
 | `/api/media` | GET | 列出 raw / stitched / reframe 素材 |

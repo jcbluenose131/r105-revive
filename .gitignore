@@ -18,3 +18,6 @@ build/
 *.jpeg
 *.JPEG
 !docs/*.jpg
+!docs/*.png
+*.spec
+!packaging/*.spec

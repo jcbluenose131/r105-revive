@@ -17,6 +17,7 @@ from rich.console import Console
 from .config import Settings
 from .media.encoder import detect_best_encoder, probe_all_encoders
 from .media.probe import probe_directory
+from .paths import sd_remote_dir
 
 app = typer.Typer(
     add_completion=False,
@@ -252,8 +253,7 @@ def deploy_sd(
     dest: str = typer.Argument(..., help="Target folder on the camera microSD card"),
 ):
     """Copy the zero dependency web remote onto the camera microSD card."""
-    package_root = Path(__file__).resolve().parent
-    source_dir = package_root.parent.parent / "sd_web_remote"
+    source_dir = sd_remote_dir()
     if not source_dir.exists():
         console.print("[red]sd_web_remote not found next to the package[/red]")
         raise typer.Exit(code=2)

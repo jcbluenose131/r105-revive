@@ -56,7 +56,9 @@
     systemCard: document.getElementById("system-card"),
     files: document.getElementById("file-list"),
     ingestHint: document.getElementById("ingest-hint"),
-    jobHint: document.getElementById("job-hint")
+    jobHint: document.getElementById("job-hint"),
+    banner: document.getElementById("ffmpeg-banner"),
+    shutdown: document.getElementById("btn-shutdown")
   };
 
   var state = {
@@ -266,6 +268,8 @@
             ? payload.mtp_devices[0].name + " (" + payload.mtp_devices[0].item_count + ")"
             : "未連線"]
         ];
+        rows.push(["執行模式", payload.portable_mode ? "可攜版" : "開發態"]);
+        rows.push(["ffprobe", payload.ffprobe_ok ? "OK" : "MISSING"]);
         rows.forEach(function (row) {
           var dt = document.createElement("dt");
           dt.textContent = row[0];
@@ -275,6 +279,7 @@
           el.systemCard.appendChild(dd);
         });
       }
+      if (el.banner) el.banner.hidden = payload.ffmpeg_ok !== false;
     }).catch(function (err) {
       setHint(el.sys, "系統資訊取得失敗: " + err.message);
     });
@@ -356,6 +361,18 @@
         loadFiles();
       });
     });
+
+    if (el.shutdown) {
+      el.shutdown.addEventListener("click", function () {
+        el.shutdown.disabled = true;
+        setHint(el.sys, "正在關閉工作台…");
+        post("/api/system/shutdown", {}).then(function (payload) {
+          setHint(el.sys, payload.message || "已送出關閉要求");
+        }).catch(function () {
+          setHint(el.sys, "關閉要求失敗，請直接關閉視窗");
+        });
+      });
+    }
 
     var mtpBtn = document.getElementById("btn-mtp");
     if (mtpBtn) {

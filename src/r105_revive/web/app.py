@@ -20,16 +20,29 @@ from ..media.metadata import inject_photo_gpano_metadata, inject_video_360_metad
 from ..media.probe import probe_file
 from ..media.reframe import Keyframe, reframe_video
 from ..media.stitcher import render_preview, stitch
+from ..paths import is_frozen, web_static_dir
 
 settings = Settings()
 settings.ensure_dirs()
 
-STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATIC_DIR = web_static_dir()
 
 app = FastAPI(title="R105-Revive Studio", version="0.1.0")
 
 JOBS: dict = {}
 JOBS_LOCK = threading.Lock()
+
+_SHUTDOWN_HOOK = None
+
+
+def set_shutdown_hook(fn):
+    """Register the callback used by the portable launcher to stop the server."""
+    global _SHUTDOWN_HOOK
+    _SHUTDOWN_HOOK = fn
+
+
+def _tool_ok(tool_bin: str) -> bool:
+    return shutil.which(tool_bin) is not None or Path(tool_bin).is_file()
 
 
 def buckets():
@@ -150,11 +163,22 @@ def system():
     free_bytes = shutil.disk_usage(settings.media_root).free
     return {
         "encoder": encoder.to_dict(),
-        "ffmpeg_ok": shutil.which(settings.ffmpeg_bin) is not None,
+        "ffmpeg_ok": _tool_ok(settings.ffmpeg_bin),
+        "ffprobe_ok": _tool_ok(settings.ffprobe_bin),
+        "ffmpeg_path": settings.ffmpeg_bin,
+        "portable_mode": is_frozen(),
         "media_root": str(settings.media_root),
         "free_gb": round(free_bytes / (1024 ** 3), 2),
         "mtp_devices": devices,
     }
+
+
+@app.post("/api/system/shutdown")
+def system_shutdown():
+    if _SHUTDOWN_HOOK is not None:
+        threading.Timer(0.25, _SHUTDOWN_HOOK).start()
+        return {"ok": True, "message": "Shutting down R105-Revive Studio..."}
+    return {"ok": False, "message": "Shutdown hook only active in launcher mode"}
 
 
 @app.post("/api/ingest/mtp")
