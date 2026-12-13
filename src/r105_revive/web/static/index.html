@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>R105-Revive Studio</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/studio.css">
+</head>
+<body>
+<header class="bar">
+  <h1>R105-Revive <span>Studio</span></h1>
+  <div class="sys" id="sys-line">載入中…</div>
+</header>
+
+<main>
+  <section class="viewer">
+    <canvas id="viewer" width="960" height="540"></canvas>
+    <div class="viewer-empty" id="viewer-empty">選擇右側素材後於此預覽 360° 畫面</div>
+    <div class="hud">
+      <span id="hud-yaw">yaw 0°</span>
+      <span id="hud-pitch">pitch 0°</span>
+      <span id="hud-fov">fov 90°</span>
+    </div>
+    <video id="src-video" playsinline muted crossorigin="anonymous"></video>
+  </section>
+
+  <aside class="side">
+    <div class="card">
+      <h2>系統</h2>
+      <dl id="system-card"><dt>編碼器</dt><dd>-</dd></dl>
+    </div>
+
+    <div class="card">
+      <h2>匯入</h2>
+      <button type="button" class="btn" id="btn-mtp">從相機拉檔</button>
+      <button type="button" class="btn" id="btn-folder">匯入資料夾</button>
+      <p class="hint" id="ingest-hint">-</p>
+    </div>
+
+    <div class="card">
+      <h2>校準</h2>
+      <label>YAW<input type="number" id="cal-yaw" value="0" step="1"></label>
+      <label>PITCH<input type="number" id="cal-pitch" value="0" step="1"></label>
+      <label>FOV<input type="number" id="cal-fov" value="90" step="1"></label>
+      <button type="button" class="btn" id="btn-calibration-save">儲存校準</button>
+    </div>
+
+    <div class="card">
+      <h2>素材</h2>
+      <div class="tabs">
+        <button type="button" class="tab active" data-bucket="raw">raw</button>
+        <button type="button" class="tab" data-bucket="stitched_360">stitched</button>
+        <button type="button" class="tab" data-bucket="reframe">reframe</button>
+      </div>
+      <ul class="files" id="file-list"></ul>
+    </div>
+
+    <div class="card">
+      <h2>作業</h2>
+      <button type="button" class="btn" id="btn-stitch">縫合 360</button>
+      <button type="button" class="btn" id="btn-reframe">Reframe 9:16</button>
+      <p class="hint" id="job-hint">-</p>
+    </div>
+  </aside>
+</main>
+
+<script src="/static/studio.js"></script>
+</body>
+</html>

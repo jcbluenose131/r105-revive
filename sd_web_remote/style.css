@@ -1,0 +1,137 @@
+/* OLED first remote for the LG 360 CAM. Pure black background, no external assets. */
+
+:root {
+  --bg: #000000;
+  --fg: #ffffff;
+  --dim: #6b6b6b;
+  --accent: #ff1744;
+  --ok: #00e676;
+  --warn: #ffab00;
+  --pad: 14px;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+  height: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px var(--pad);
+  border-bottom: 1px solid #1c1c1c;
+  font-size: 13px;
+}
+
+.brand { display: flex; align-items: center; gap: 8px; }
+.dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--dim); display: inline-block;
+}
+.dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.dot.mock { background: var(--warn); }
+.dot.dead { background: var(--accent); }
+
+.battery { display: flex; align-items: baseline; gap: 2px; }
+.battery .pct { font-size: 11px; color: var(--dim); }
+.fingerprint {
+  margin-left: 10px; font-size: 10px; color: #3a3a3a;
+  max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+main { flex: 1; display: flex; flex-direction: column; padding: var(--pad); gap: 12px; }
+
+.status { display: flex; gap: 8px; }
+.pill {
+  border: 1px solid #2a2a2a; border-radius: 999px;
+  padding: 4px 12px; font-size: 12px; letter-spacing: .5px;
+}
+.pill.dim { color: var(--dim); }
+.pill.rec { color: #000; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+
+.timer {
+  font-size: 46px; font-weight: 700; text-align: center;
+  font-variant-numeric: tabular-nums; letter-spacing: 2px; padding: 6px 0;
+}
+
+.warn {
+  border: 1px solid var(--warn); color: var(--warn);
+  padding: 10px; border-radius: 10px; font-size: 13px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.warn strong { font-size: 15px; }
+.btn.ghost {
+  background: transparent; border: 1px solid var(--warn); color: var(--warn);
+  min-height: 44px; border-radius: 8px; font-size: 14px;
+}
+
+.controls {
+  display: flex; flex-direction: column; gap: 12px;
+  margin-top: auto; padding-top: 8px;
+}
+
+.btn {
+  background: #101010; color: var(--fg);
+  border: 1px solid #262626; border-radius: 14px;
+  min-height: 68px; padding: 10px 14px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; font-size: 17px; font-weight: 600; cursor: pointer;
+}
+.btn:active { background: #1d1d1d; }
+.btn .sub { font-size: 10px; color: var(--dim); letter-spacing: 1.2px; font-weight: 400; }
+.btn.small { min-height: 44px; font-size: 14px; flex: 1; }
+.btn.rec.on { background: var(--accent); border-color: var(--accent); color: #000; }
+.btn.rec.on .sub { color: rgba(0,0,0,.55); }
+
+.row { display: flex; gap: 8px; }
+
+.drawer {
+  border: 1px solid #1f1f1f; border-radius: 12px; padding: 10px 12px;
+  font-size: 12px; color: #cfcfcf;
+}
+.drawer summary { cursor: pointer; color: var(--fg); font-size: 13px; }
+.drawer table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+.drawer th, .drawer td { text-align: left; padding: 6px 4px; border-bottom: 1px solid #1b1b1b; }
+.drawer th { color: var(--dim); font-weight: 500; }
+.drawer .note { color: var(--dim); line-height: 1.5; }
+
+.log {
+  font-size: 11px; color: #4d4d4d; max-height: 92px; overflow-y: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.log div { padding: 1px 0; }
+
+.foot {
+  display: flex; justify-content: space-between;
+  padding: 8px var(--pad); border-top: 1px solid #1c1c1c;
+  font-size: 10px; color: #333; letter-spacing: 1px;
+}
+
+.rec-frame {
+  position: fixed; inset: 0; pointer-events: none;
+  border: 0 solid transparent; z-index: 5;
+}
+.rec-frame.on {
+  border: 4px solid var(--accent);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-frame.on { animation: none; }
+}

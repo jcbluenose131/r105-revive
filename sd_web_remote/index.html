@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:,">
+<title>LG 360 CAM Remote</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="rec-frame" class="rec-frame" aria-hidden="true"></div>
+
+<header class="top">
+  <div class="brand">
+    <span class="dot" id="link-dot"></span>
+    <span id="link-label">連線中</span>
+  </div>
+  <div class="battery">
+    <span id="battery-value">--</span><span class="pct">%</span>
+    <span class="fingerprint" id="fingerprint"></span>
+  </div>
+</header>
+
+<main>
+  <section class="status">
+    <div class="pill" id="rec-pill">待機</div>
+    <div class="pill dim" id="session-pill">未連線</div>
+  </section>
+
+  <section class="timer" id="timer">00:00</section>
+  <div class="warn" id="warn" hidden>
+    <strong>已達 19 分 15 秒</strong>
+    <span>相機單次錄影上限，請先安全停止再續錄。</span>
+    <button type="button" class="btn ghost" id="safe-continue">一鍵安全續錄</button>
+  </div>
+
+  <section class="controls">
+    <button type="button" class="btn big shutter" id="btn-photo">
+      <span class="label">拍照</span>
+      <span class="sub">TAKE PICTURE</span>
+    </button>
+    <button type="button" class="btn big rec" id="btn-record">
+      <span class="label">開始錄影</span>
+      <span class="sub">START CAPTURE</span>
+    </button>
+  </section>
+
+  <section class="row">
+    <button type="button" class="btn small" id="btn-sync">對時</button>
+    <button type="button" class="btn small" id="btn-files">檔案</button>
+    <button type="button" class="btn small" id="btn-diagnostics">匯出診斷</button>
+  </section>
+
+  <details class="drawer" id="drawer">
+    <summary>實體按鍵 &amp; LED 燈號速查</summary>
+    <table>
+      <thead><tr><th>按鍵</th><th>功能</th><th>LED</th></tr></thead>
+      <tbody>
+        <tr><td>模式鍵</td><td>影片 / 照片 / 迴圈錄影</td><td>單點綠燈</td></tr>
+        <tr><td>快門鍵</td><td>拍照或開始/停止錄影</td><td>錄影中紅燈常亮</td></tr>
+        <tr><td>Wi-Fi 鍵</td><td>開關無線 AP</td><td>藍燈閃爍 = 已開啟</td></tr>
+        <tr><td>選單鍵</td><td>曝光 / 白平衡 / 解析度</td><td>橙燈 = 選單中</td></tr>
+        <tr><td>電源鍵</td><td>開機（短按 1 秒）</td><td>紅綠交替 = 開機中</td></tr>
+      </tbody>
+    </table>
+    <p class="note">短按電源鍵 1 秒可開機；長按 3 秒關機。錄影中 LED 紅燈常亮代表正常寫卡。</p>
+  </details>
+
+  <section class="log" id="log" aria-live="polite"></section>
+</main>
+
+<footer class="foot">
+  <span id="mode-label">OFFLINE</span>
+  <span id="api-label">-</span>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
